@@ -26,6 +26,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=Path, default=ROOT / 'build/linux/Cyphra')
     parser.add_argument('--overlay-source', action='store_true')
+    parser.add_argument('--verify-pin-filter', action='store_true')
+    parser.add_argument('--no-screenshots', action='store_true', help='Run native browser assertions without requiring xwd')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/appearance')
     parser.add_argument('--compositor', type=Path, default=os.environ.get('CYPHRA_TEST_COMPOSITOR') or shutil.which('xcompmgr'),
                         help='xcompmgr executable for real GTK popup compositing on the disposable desktop')
@@ -42,7 +44,7 @@ def main():
         browser = app / 'runtime/cyphra/browser'
         if args.overlay_source:
             files = ['modules/appearance.sys.mjs', 'modules/CyphraHomeParent.sys.mjs', 'modules/CyphraHomeChild.sys.mjs',
-                     'chrome/cyphra-ui.js', 'chrome/cyphra.css', 'chrome/settings-ui.js', 'chrome/settings.css', 'chrome/tools-ui.js']
+                     'bootstrap.js', 'chrome/cyphra-ui.js', 'chrome/cyphra.css', 'chrome/settings-ui.js', 'chrome/settings.css', 'chrome/tools-ui.js']
             for name in files: shutil.copyfile(ROOT / 'browser' / name, browser / name)
             for name in ['newtab.xhtml', 'newtab.css']:
                 source = 'newtab-home.xhtml' if name == 'newtab.xhtml' and json.loads((app / 'cyphra.json').read_text())['edition'] == 'home' else name
@@ -129,6 +131,8 @@ def main():
         capture_spec = spec_from_file_location('cyphra_capture', ROOT / 'scripts/capture-preview.py')
         capture = module_from_spec(capture_spec); capture_spec.loader.exec_module(capture)
         def screenshot(name):
+            if args.no_screenshots:
+                return
             time.sleep(2)
             raw = scratch / 'desktop.xwd'
             subprocess.run(['xwd', '-root', '-silent', '-out', str(raw)], check=True)
@@ -152,6 +156,17 @@ def main():
         wait('return document.activeElement.id==="cyphra-settings-toolbar" && Services.prefs.getBoolPref("cyphra.home.welcomeDismissed", false);')
         driver.execute_async_script('const done=arguments[arguments.length-1];const {PlacesUtils}=ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");Promise.all(Array.from({length:6},(_,i)=>PlacesUtils.bookmarks.insert({parentGuid:PlacesUtils.bookmarks.toolbarGuid,title:"Local appearance fixture "+i,url:"https://example.com/fixture/"+i}))).then(()=>done(true),e=>done(String(e)));')
         home(); screenshot('graphite-home')
+        if args.verify_pin_filter:
+            from marionette_driver.keys import Keys
+            wait('return document.getElementById("cyphra-home-pins").children.length===6 && !document.getElementById("cyphra-pin-search-row").hidden;')
+            entry=driver.find_element("id", "cyphra-pin-search")
+            entry.click()
+            entry.send_keys("fixture 3")
+            wait('return [...document.getElementById("cyphra-home-pins").children].filter(n=>!n.hidden).length===1 && document.getElementById("cyphra-pin-filter-status").textContent==="1 match";')
+            assert driver.execute_script('return document.querySelector(".pins li:not([hidden]) a").href.endsWith("/fixture/3")')
+            entry.send_keys(Keys.ESCAPE)
+            wait('return document.getElementById("cyphra-pin-search").value==="" && [...document.getElementById("cyphra-home-pins").children].every(n=>!n.hidden);')
+            print("PASS_NATIVE_PIN_FILTER",flush=True)
         driver.navigate('about:blank'); driver.go_back()
         wait('return document.documentURI==="resource://cyphra-home/newtab.xhtml";')
         driver.go_forward(); wait('return document.documentURI==="about:blank";')

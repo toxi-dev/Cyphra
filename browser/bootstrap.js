@@ -41,7 +41,7 @@
       safeForUntrustedWebProcess: true, remoteTypes: ['web'],
       parent: { esModuleURI: 'resource://cyphra/modules/CyphraHomeParent.sys.mjs' },
       child: { esModuleURI: 'resource://cyphra/modules/CyphraHomeChild.sys.mjs',
-        events: { DOMContentLoaded: { capture: true }, click: { capture: true } } },
+        events: { DOMContentLoaded: { capture: true }, click: { capture: true }, input: { capture: true }, keydown: { capture: true } } },
       matches: ['resource://cyphra-home/newtab.xhtml'], allFrames: false, includeChrome: false,
     });
 

@@ -99,6 +99,15 @@ button:active:enabled { background: var(--cy-hover); }
 h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.015em; }
 .news-action:disabled svg { display: none; }
 
+/* Pinned-site filtering is local to this tab, not a second web search. */
+.pin-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; margin: 6px 0 12px; }
+.pin-search label { grid-column: 1 / -1; color: var(--cy-muted); font-weight: 500; font-size: 12px; }
+.pin-search input { width: 100%; min-width: 0; min-height: var(--target); padding: 6px 10px; border: 1px solid var(--cy-strong); border-radius: 9px; background: var(--cy-surface); }
+.pin-search input::placeholder { opacity: 1; color: var(--cy-muted); }
+#cyphra-pin-filter-status { color: var(--cy-muted); font-size: 12px; overflow-wrap: anywhere; }
+#cyphra-pin-filter-status:empty { display: none; }
+@media (max-width: 420px) { .pin-search { grid-template-columns: minmax(0, 1fr); } }
+
 .pins, .articles { list-style: none; padding: 0; margin: 0; }
 .pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 174px), 1fr)); gap: 6px 8px; }
 .pins > li { min-width: 0; }

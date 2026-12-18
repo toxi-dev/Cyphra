@@ -22,6 +22,18 @@ export class CyphraHomeChild extends JSWindowActorChild {
       try { await this.refreshHome(); } catch { this.status('Local shortcuts are unavailable.'); }
       return;
     }
+    if (event.type === 'input' || event.type === 'keydown') {
+      const field = document.getElementById('cyphra-pin-search');
+      const row = document.getElementById('cyphra-pin-search-row');
+      if (event.target !== field || row.hidden || !this._layout?.showPinned || event.isComposing) return;
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape' || !field.value) return;
+        event.preventDefault();
+        field.value = '';
+      }
+      this.filterPins();
+      return;
+    }
     if (event.type !== 'click' || event.button !== 0) return;
     const button = event.target.closest?.('button');
     if (!button || button.disabled) return;
@@ -164,11 +176,18 @@ export class CyphraHomeChild extends JSWindowActorChild {
 
   renderPins(pins) {
     const list = this.document.getElementById('cyphra-home-pins');
-    const visible = (Array.isArray(pins) ? pins : []).slice(0, this._layout?.maxPins || 12);
+    const limit = this._layout?.maxPins || 12;
+    const visible = (Array.isArray(pins) ? pins : []).slice(0, limit);
+    // A cap change can leave exactly the same anchors on screen. Update the
+    // counter independently without rebuilding them or taking keyboard focus.
+    const count = this.document.getElementById('cyphra-pin-count');
+    const label = pins === null ? '' : visible.length + ' of ' + limit;
+    if (count.textContent !== label) count.textContent = label;
     // Keep the focused anchor alive across visibility and appearance updates.
     const signature = JSON.stringify([pins === null, visible, Boolean(this._layout?.openLinksInNewTabs)]);
     if (this._pinSignature === signature) return;
     list.replaceChildren();
+    this._pinItems = [];
     for (const pin of visible) {
       const item = this.element('li');
       const link = this.element('a');
@@ -181,12 +200,31 @@ export class CyphraHomeChild extends JSWindowActorChild {
       copy.append(this.element('span', 'pin-title', pin.title), this.element('span', 'pin-host', pin.hostname));
       link.append(mark, copy);
       item.append(link); list.append(item);
+      this._pinItems.push([item, (pin.title + ' ' + pin.hostname).normalize('NFKC').toLowerCase()]);
     }
     this._pinSignature = signature;
     list.hidden = !list.children.length;
-    this.document.getElementById('cyphra-pin-count').textContent = pins === null ? '' : visible.length + ' of ' + this._layout.maxPins;
     this.document.getElementById('cyphra-pins-error').hidden = pins !== null;
     this.document.getElementById('cyphra-home-pins-empty').hidden = pins === null || Boolean(list.children.length);
+    this.filterPins();
+  }
+
+  filterPins() {
+    const row = this.document.getElementById('cyphra-pin-search-row');
+    const field = this.document.getElementById('cyphra-pin-search');
+    const status = this.document.getElementById('cyphra-pin-filter-status');
+    const items = this._pinItems || [];
+    row.hidden = items.length < 3;
+    if (row.hidden) field.value = '';
+    const query = String(field.value || '').slice(0, 96).normalize('NFKC').trim().toLowerCase();
+    const words = query ? query.split(/\s+/u) : [];
+    let visible = 0;
+    for (const [item, label] of items) {
+      item.hidden = !words.every(word => label.includes(word));
+      if (!item.hidden) visible++;
+    }
+    const result = !query ? '' : visible ? visible + (visible === 1 ? ' match' : ' matches') : 'No pinned sites match.';
+    if (status.textContent !== result) status.textContent = result;
   }
 
   renderNews(news, isPrivate) {

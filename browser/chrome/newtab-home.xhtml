@@ -73,6 +73,11 @@
             <button id="cyphra-home-reload-pins" class="quiet-action" type="button" title="Read the Bookmarks Toolbar again">Reload pins</button>
             <button id="cyphra-home-bookmarks" class="quiet-action" type="button" title="Open the bookmarks sidebar">All bookmarks</button>
           </div>
+          <div id="cyphra-pin-search-row" class="pin-search" hidden="hidden">
+            <label for="cyphra-pin-search">Find a pinned site</label>
+            <input id="cyphra-pin-search" type="search" placeholder="Filter by title or site" maxlength="96" autocomplete="off" spellcheck="false" aria-controls="cyphra-home-pins" />
+            <span id="cyphra-pin-filter-status" role="status" aria-live="polite"></span>
+          </div>
           <ul id="cyphra-home-pins" class="pins" hidden="hidden"></ul>
           <p id="cyphra-pins-error" role="status" hidden="hidden">Pinned sites unavailable. Choose Reload pins to try again.</p>
           <div id="cyphra-home-pins-empty" class="empty-state">

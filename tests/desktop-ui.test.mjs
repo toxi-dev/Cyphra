@@ -408,7 +408,7 @@ test(EDITION.id + ' — new tab routes trusted clicks, honors Customize and keep
   assert.doesNotMatch(page.documentElement.all().map(n => n.textContent).join(' '), /Brave|DuckDuckGo|Firefox|LibreWolf/i);
   assert.equal(!!node('cyphra-home-briefing-section'), !home);
   const Privacy = { ready: false, totals: { blocked: 37 } };
-  let placesOffline = false, reads = 0;
+  let placesOffline = false, reads = 0, severalPins = false;
   let privateWindow = false;
   const calls = [];
   // Provide only the imported Gecko dependencies. Execute both actor classes unchanged.
@@ -424,6 +424,8 @@ test(EDITION.id + ' — new tab routes trusted clicks, honors Customize and keep
         reads++;
         if (placesOffline) throw new Error('Places unavailable');
         for (const href of ['file:///tmp/ignore','https://example.org/']) add({ type: 1, title: 'Pinned', url: { href } });
+        if (severalPins) for (const [title, href] of [['Recipes','https://food.example/'], ['Trip notes','https://travel.example/']])
+          add({ type: 1, title, url: { href } });
       } } },
     });
   }
@@ -529,6 +531,39 @@ test(EDITION.id + ' — new tab routes trusted clicks, honors Customize and keep
   assert.equal(page.documentElement.getAttribute('cyphra-pins'), 'tiles');
   assert.equal(node('cyphra-home-pins').querySelector('a'), pin);
   assert.equal(page.activeElement, pin);
+  Services.prefs.setIntPref('cyphra.home.maxPins', 8);
+  await child.refreshHome();
+  assert.equal(node('cyphra-pin-count').textContent, '1 of 8');
+  assert.equal(node('cyphra-home-pins').querySelector('a'), pin);
+  assert.equal(page.activeElement, pin);
+  assert.equal(node('cyphra-pin-search-row').hidden, true);
+  severalPins = true;
+  await click('reload-pins');
+  const filter = node('cyphra-pin-search');
+  assert.equal(node('cyphra-pin-search-row').hidden, false);
+  assert.equal(filter.getAttribute('aria-controls'), 'cyphra-home-pins');
+  const filterEvent = (type, options = {}) => child.handleEvent({
+    type, isTrusted: true, target: filter, preventDefault() {}, ...options,
+  });
+  const links = node('cyphra-home-pins').children.slice();
+  const elapsedReads = reads;
+  filter.value = 'TRIP travel';
+  await filterEvent('input', { isTrusted: false });
+  assert.equal(links.filter(link => !link.hidden).length, 3);
+  await filterEvent('input', { isComposing: true });
+  assert.equal(links.filter(link => !link.hidden).length, 3);
+  await filterEvent('input');
+  assert.equal(links.filter(link => !link.hidden).length, 1);
+  assert.equal(node('cyphra-pin-filter-status').textContent, '1 match');
+  filter.value = 'not-found';
+  await filterEvent('input');
+  assert.equal(links.filter(link => !link.hidden).length, 0);
+  assert.equal(node('cyphra-pin-filter-status').textContent, 'No pinned sites match.');
+  await filterEvent('keydown', { key: 'Escape' });
+  assert.equal(filter.value, '');
+  assert.equal(links.filter(link => !link.hidden).length, 3);
+  assert.equal(node('cyphra-home-pins').children[0], links[0]);
+  assert.equal(reads, elapsedReads, 'filtering must not query bookmarks again');
   const check = get('cyphra-appearance-showLibrary');
   assert.equal(check.checked, true);
   check.checked = false;

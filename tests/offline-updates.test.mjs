@@ -33,6 +33,10 @@ class Element extends EventTarget {
   toggleAttribute(name, enabled) { if (enabled) this.setAttribute(name, ""); else this.removeAttribute(name); }
   append(...nodes) { for (const node of nodes) { node.parentElement = this; this.children.push(node); } }
   appendChild(node) { this.append(node); }
+  contains(node) {
+    for (let cursor = node; cursor; cursor = cursor.parentElement) if (cursor === this) return true;
+    return false;
+  }
   openPopup() { this.state = 'open'; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
 }
