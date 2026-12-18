@@ -1,0 +1,10 @@
+import { strict as assert } from 'node:assert';
+import { EDITION } from '../browser/modules/edition.sys.mjs';
+import { MANIFEST_NAME, PUBLIC_LATEST_MANIFEST, publicManifestRedirectTag, publicReleaseDownload } from '../browser/modules/update-policy.sys.mjs';
+const m = publicReleaseDownload('v0.7.9', MANIFEST_NAME);
+assert.equal(publicManifestRedirectTag(m), 'v0.7.9');
+const asset = EDITION.assetPrefix+'-0.7.9-win-x64.exe';
+assert.ok(publicReleaseDownload('v0.7.9', asset).endsWith('/'+asset));
+for (const u of [m+'?x=1',m+'#x',m+'/',m.replace('github.com','github.com.evil.example'),m.replace('/v0.7.9/','/v0.7.9-rc/'),m.replace('/v0.7.9/','/%76'+'0.7.9/'),m.replace(MANIFEST_NAME,asset),PUBLIC_LATEST_MANIFEST]) assert.equal(publicManifestRedirectTag(u),null,u);
+for (const a of ['../other.exe','https://example.com/other.exe',EDITION.assetPrefix+'-0.7.8-win-x64.exe']) assert.throws(()=>publicReleaseDownload('v0.7.9',a));
+console.log('PUBLIC_RELEASE_URL_CONSTRAINTS_OK');

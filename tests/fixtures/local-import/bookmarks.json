@@ -1,0 +1,5 @@
+[
+  {"title":"Example guide","url":"https://example.org/guide"},
+  {"title":"Duplicate","url":"https://EXAMPLE.org:443/guide"},
+  {"url":"https://example.net/"}
+]

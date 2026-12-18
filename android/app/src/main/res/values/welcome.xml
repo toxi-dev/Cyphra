@@ -1,0 +1,32 @@
+<resources>
+    <string name="welcome_start">Personalize %1$s</string>
+    <string name="welcome_detail">Preview themes, spacing and Home layouts. Changes save as you go.</string>
+    <string name="welcome_skip">Skip setup</string>
+    <string name="local_organize">Organize tabs and bookmarks</string>
+    <string name="local_groups">Tab groups</string>
+    <string name="local_folders">Bookmark folders</string>
+    <string name="local_reading">Reading</string>
+    <string name="local_projects">Projects</string>
+    <string name="local_create">Customize and create</string>
+    <string name="local_edit">Rename or edit items</string>
+    <string name="local_name">Name</string>
+    <string name="local_members">Choose items</string>
+    <string name="local_hint">Selected items move here. Unchecking removes them from this collection only.</string>
+    <string name="local_save">Save</string>
+    <string name="local_invalid">Choose a unique, nonempty name.</string>
+    <string name="local_open">View items</string>
+    <string name="local_cancel">Cancel</string>
+    <string name="local_remove">Remove collection</string>
+    <string name="local_error">Could not save this collection. Check storage space.</string>
+    <string name="widget_ads">Ads blocked</string>
+    <string name="widget_measured">%1$d blocked requests, including trackers · measured open pages</string>
+    <string name="widget_unavailable">Count unavailable</string>
+    <string name="widget_settings">Home widgets</string>
+    <string name="widget_mail">Mail shortcut</string>
+    <string name="widget_news">BBC News shortcut</string>
+    <string name="widget_weather">Weather shortcut · wttr.in</string>
+    <string name="widget_city">City or region only</string>
+    <string name="widget_city_hint">Enter a city name. Leave blank to turn off. Opening the shortcut sends this city to wttr.in.</string>
+    <string name="widget_off">Off</string>
+    <string name="widget_weather_open">Weather · %1$s</string>
+</resources>
