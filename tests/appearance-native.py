@@ -44,8 +44,17 @@ def main():
         browser = app / 'runtime/cyphra/browser'
         if args.overlay_source:
             files = ['modules/appearance.sys.mjs', 'modules/CyphraHomeParent.sys.mjs', 'modules/CyphraHomeChild.sys.mjs',
-                     'bootstrap.js', 'chrome/cyphra-ui.js', 'chrome/cyphra.css', 'chrome/settings-ui.js', 'chrome/settings.css', 'chrome/tools-ui.js']
+                     'chrome/cyphra-ui.js', 'chrome/cyphra.css', 'chrome/settings-ui.js', 'chrome/settings.css', 'chrome/tools-ui.js']
             for name in files: shutil.copyfile(ROOT / 'browser' / name, browser / name)
+            # stage.py embeds the bootstrap in AutoConfig; copying the source
+            # beside extensions does not register the candidate window actors.
+            config_file = app / 'runtime/librewolf.cfg'
+            old = config_file.read_text()
+            marker = '// Trusted local browser chrome only. This code never runs in a website renderer.'
+            assert old.count(marker) == 1
+            edition_config = json.loads((app / 'cyphra.json').read_text())
+            bootstrap = (ROOT / 'browser/bootstrap.js').read_text()
+            config_file.write_text(old.split(marker, 1)[0] + bootstrap.replace('@@CYPHRA_VERSION@@', edition_config['version']))
             for name in ['newtab.xhtml', 'newtab.css']:
                 source = 'newtab-home.xhtml' if name == 'newtab.xhtml' and json.loads((app / 'cyphra.json').read_text())['edition'] == 'home' else name
                 shutil.copyfile(ROOT / 'browser/chrome' / source, app / 'runtime/cyphra-home' / name)
