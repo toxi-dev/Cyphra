@@ -1,0 +1,11 @@
+{
+  "edition": "public",
+  "version": "0.8.0",
+  "versionCode": 13,
+  "applicationId": "org.cyphra.browser.public.preview074",
+  "matchingAPK": "Cyphra-Public-0.8.0-13.apk",
+  "matchingAPKSHA256": "faa98c4bbd66b1e8a66d0386157f6d717ccfa6ddfe5cc83c0a79cc216bdba71d",
+  "integrationSource": "57739e2",
+  "license": "MPL-2.0",
+  "engineSourceLock": "android/engine-lock.json"
+}

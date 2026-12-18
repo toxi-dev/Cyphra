@@ -1,0 +1,14 @@
+<resources>
+    <string name="import_title">Import bookmarks or appearance</string>
+    <string name="import_help">Choose one local UTF-8 file up to 128 KiB. Import up to 250 bookmarks from Netscape HTML or a JSON list, or version 1 appearance preferences from JSON. Folders are flattened. Review before saving. Existing bookmarks stay in place. Previously configured bookmark sync may include additions. Android password migration is unsupported.</string>
+    <string name="import_choose">Choose file</string>
+    <string name="import_reading">Checking file…</string>
+    <string name="import_failed">Could not import. Check the file format, size and available space, then try again.</string>
+    <string name="import_duplicate">All bookmarks already exist.</string>
+    <string name="import_links">Add %2$d bookmarks to %1$s. Skip %3$d duplicates.\n\nFirst sites (up to five)\n%4$s</string>
+    <string name="import_preferences">Change %2$d appearance settings in %1$s.\n\n%3$s</string>
+    <string name="import_review">Review import</string>
+    <string name="import_confirm">Import</string>
+    <string name="import_done">Import complete</string>
+    <string name="preview_updates">Download updates from GitHub</string>
+</resources>
