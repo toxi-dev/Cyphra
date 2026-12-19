@@ -1,0 +1,107 @@
+{
+  "schema": 2,
+  "artifact": "org.mozilla.geckoview:geckoview:160.0.20261104181552",
+  "geckoVersion": "160.0",
+  "buildId": "20261104181552",
+  "sourceRevision": "d84e7a6936554efe26097d9d9b24a0e11330e630",
+  "aar": {
+    "url": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552.aar",
+    "sha256": "edb6b8ec37c329c070a4827d4910d2022a332a334a9421f6a87e3903eb5a8a12"
+  },
+  "nativeSource": "https://hg.mozilla.org/releases/mozilla-release/rev/d84e7a6936554efe26097d9d9b24a0e11330e630",
+  "javaSource": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552-sources.jar",
+  "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86_64"
+  ],
+  "excludedRuntimeGroups": [
+    "com.google.android.gms"
+  ],
+  "webAuthnEnabled": false,
+  "upstreamReportingCodePresent": true,
+  "reportingPolicy": "Runtime reporting preferences disabled and critical values read back before browsing; known telemetry requests denied; no crash-upload delegate. Reporting classes have not been compiled out.",
+  "nativePageAlignment": "arm64-v8a and x86_64 LOAD segments verified at 16384 bytes; armeabi-v7a at 4096 bytes. Physical devices remain unqualified.",
+  "integration": {
+    "id": "cyphra-app-uri-no-interrupt-v3",
+    "kind": "generated-apk-asset-override",
+    "modifiedUpstreamEngine": true,
+    "patchFile": "android/engine-patches/app-uri-no-interrupt.patch",
+    "patchSha256": "d0232038eba58c2e7361c84e6bbffbc7113b9f6b1c4b3c4cfd3bb073f1f67b40",
+    "upstreamOmniSha256": "4506be1908815185563a8d300e96bb33fa2d0fe899faafa34da77378612b3e77",
+    "patchedOmniSha256": "2bedae9992da89391fa331ad0a5b67019fbb40b099a1dea1f0e62e208ff7ec29",
+    "modules": [
+      {
+        "archivePath": "modules/GeckoViewNavigation.sys.mjs",
+        "upstreamSource": "android/engine-patches/upstream/GeckoViewNavigation.sys.mjs",
+        "upstreamSha256": "fb5926acbf81a405929309b39076f1ef86c4e407795f8903963d3f15158f208c",
+        "patchedSha256": "b39381a6f9bc5feca7fc98c4726a8c885170d0323ae69a0d9b82e83040fc1d64",
+        "sourcePath": "mobile/shared/modules/geckoview/GeckoViewNavigation.sys.mjs",
+        "sourceUrl": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/shared/modules/geckoview/GeckoViewNavigation.sys.mjs"
+      },
+      {
+        "archivePath": "moz-src/toolkit/components/remotebrowserutils/RemoteWebNavigation.sys.mjs",
+        "upstreamSource": "android/engine-patches/upstream/RemoteWebNavigation.sys.mjs",
+        "upstreamSha256": "2cce97678f39a0bb86bcc4a5270a396a6ccc81eddf37dbb286c7791dd54b20ca",
+        "patchedSha256": "69b8986d16a2480ba7caed6afd70b4726f8c4dffaa33085224dcf33e564fd67b",
+        "sourcePath": "toolkit/components/remotebrowserutils/RemoteWebNavigation.sys.mjs",
+        "sourceUrl": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/toolkit/components/remotebrowserutils/RemoteWebNavigation.sys.mjs"
+      },
+      {
+        "archivePath": "modules/services-settings/Utils.sys.mjs",
+        "upstreamSource": "android/engine-patches/upstream/Utils.sys.mjs",
+        "upstreamSha256": "5b96afb3d51e928f4dc36cce7ab783d068be28c63b50d408d2f5cfaadbcc869c",
+        "patchedSha256": "93cbdce0a70f5d5a128b3c901b5965f0adbcbb3f132a9cac6889c8e80af91a01",
+        "sourcePath": "services/settings/Utils.sys.mjs",
+        "sourceUrl": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/Utils.sys.mjs"
+      }
+    ],
+    "startupCachePolicy": "Pass -purgecaches per profile until a protected startup records this overlay SHA-256 and installed APK update time; removes compiled startupCache and requests native soft invalidation of derived quota-cache metadata, without clearing site data or settings.",
+    "embeddedStartupBytecode": false,
+    "processHangMonitor": true,
+    "remoteSettingsNetworkPolicy": "Release-packaged and existing local Remote Settings data only. Cyphra Utils overlay unconditionally suppresses remote polling/startup/sync and rejects central network fetch before request construction. Production dump loading and native OneCRL startup installation remain enabled."
+  },
+  "nativeLibrariesSha256": {
+    "lib/arm64-v8a/libclearkey.so": "af6a03d285bf15bb9a0a6e490e49686c3ab3e817fbd6d2316b2cfe44ffedd77a",
+    "lib/arm64-v8a/libcrashhelper.so": "b48c764819b89d7aef814b9b4cdeadd5909783d2cce6244dfcd756583027386f",
+    "lib/arm64-v8a/libcrashtools.so": "6e9d7d1719002105c356a8100aa9605aa33e6d9be61244b44516842148919c74",
+    "lib/arm64-v8a/libfreebl3.so": "6cfb6fd6278757ffbe79c0fc2e2e5d5f109512e5d769100d132d34e91a280750",
+    "lib/arm64-v8a/libgkcodecs.so": "3e36ec1f8009133bbbf18f12d32afaf0ec0e9dd41c97e83d7e421f37240c3fb9",
+    "lib/arm64-v8a/liblgpllibs.so": "6181898d4aeae67a37f4fa3def6f051f911c34f5707e2a2afdcf66b3c60d8804",
+    "lib/arm64-v8a/libmozavcodec.so": "db05cafed3b6de864447871c490be1ff1c8475a816ac7a88fd3d572a03216078",
+    "lib/arm64-v8a/libmozavutil.so": "7e01db3f47ed2c6b63b1b796b8ee473608c440b1de1fb2b27917c899506f7a62",
+    "lib/arm64-v8a/libmozglue.so": "c916729bdeb474211c4db80e99b035024b624928d4c3cffc3f23c2c997d6cf10",
+    "lib/arm64-v8a/libnss3.so": "6682ed4f95cea9f85d8c2d564bf1bb906e3c784b70a7fe2f83c881201cbce499",
+    "lib/arm64-v8a/libplugin-container.so": "d206142ccaa59378e1fb8a95bf26fab8135a9755bd2b7995b6759b47be4a7ecf",
+    "lib/arm64-v8a/libsoftokn3.so": "75951cd68fd1be013b0f7fbfe681c8b986f7eb194efbbfec0d0a65967447afd0",
+    "lib/arm64-v8a/libxul.so": "4abc11f1b946ff821014e4da68af6bd9b25270e914e29b6f74f874af9074eb73",
+    "lib/armeabi-v7a/libclearkey.so": "a869224ff1a6691b4c132eeb69a0c65a6a5cd5295b9d17192f36083c2f39f5dc",
+    "lib/armeabi-v7a/libcrashhelper.so": "2e0da51ec27cb41a7d33b6672803a28eab229b759f0d0a008a18f56673a08bdc",
+    "lib/armeabi-v7a/libcrashtools.so": "ac6ce747be678aec0ec9155e04aaa854e4d135c83eb3ad67520c0dd24866e9b5",
+    "lib/armeabi-v7a/libfreebl3.so": "c701131f99fa37c43c35278c0eafac7e0a5f6d19d746003495edf829c30118b6",
+    "lib/armeabi-v7a/libgkcodecs.so": "c03415f207828179ff7b243b62c5c8a896c442d84d36c901f28ee395a7169ef8",
+    "lib/armeabi-v7a/liblgpllibs.so": "9f67e5d469cfb09da75160ad46701421cdf28097fc988acbc5861958176a7c49",
+    "lib/armeabi-v7a/libmozavcodec.so": "fae9acb212ce14aa578517d176679c747949210becf272e91551093f21332ca6",
+    "lib/armeabi-v7a/libmozavutil.so": "5fc688286675f3a2ebab4b1a218eafe3163e63e54464008c35a4e44dc3b65b29",
+    "lib/armeabi-v7a/libmozglue.so": "19b203732dbf4683627c899ac165c2816e0e20af5004727feabf4bf55e2c925f",
+    "lib/armeabi-v7a/libnss3.so": "77ce5fe0f5f01ad9b3eb447a5827fa96b21850a34cb50dba8cf2669542a1d68b",
+    "lib/armeabi-v7a/libplugin-container.so": "be0942208c5946b62567c7bd03a1482370ddeb4f8ac0047c9eedf991f6480bf5",
+    "lib/armeabi-v7a/libsoftokn3.so": "c3ff87198730faee289cf8fa79aea722e8f89f04ebb6c5d514c94ce62989f74d",
+    "lib/armeabi-v7a/libxul.so": "fcb10b0b71fa6737bf43c707d9131a89f9a6d28a580ca2313fe65b753f9b1e09",
+    "lib/x86_64/libclearkey.so": "1a00ed6ed52a0832ff0585c21f6d82ab0f75ee7cdae06d87a4979573f3112785",
+    "lib/x86_64/libcrashhelper.so": "34d13e66fc23771e53dc3d63f6087d2f7c74c06a0e19bcd403b4c82c8d3f5b8f",
+    "lib/x86_64/libcrashtools.so": "5885afba8c172303255c20d016a6032a8028a04c95584407a5fe2089149a55bb",
+    "lib/x86_64/libfreebl3.so": "ec633034f6903e5a2cb3390b373ac2737f6aa9eceaef5f72f081be908930a042",
+    "lib/x86_64/libgkcodecs.so": "2b6311057c76e914ba6316c0d0a7a1c2c6ac91e0802542b962a7b694f4e396c9",
+    "lib/x86_64/liblgpllibs.so": "ea0ed081364f1513bfbf71e2587ebe6701158ed4eca7cec6b3d98879ae067a78",
+    "lib/x86_64/libmozavcodec.so": "9b9c1bbcfdc33a54f70ea99c6d474d21d6fb56bc37e71ca3245e42b9887d8db7",
+    "lib/x86_64/libmozavutil.so": "c8b2c6efbc37dd0d831fdcde5a3b5e0984a9877d8b98b25c47d44dc8a1af205b",
+    "lib/x86_64/libmozglue.so": "37e195ebc68bcd41d71bb1b6a2cd1c9f97d2a7eb4d798b137fecd0273ae0e7fc",
+    "lib/x86_64/libnss3.so": "11eef7aea491a61e953d98146e6f1baf5fd8dca60c2ff139e4edc9256432471e",
+    "lib/x86_64/libplugin-container.so": "9bf05630bf56d5fe9aa126cbc89ca418be45f53069d3d45642db7b6a6715b259",
+    "lib/x86_64/libsoftokn3.so": "57043b1491e3770c1836c9f98a354754ba793656e1a79c53e5a3f57d5d4a7230",
+    "lib/x86_64/libxul.so": "969d3d83b52ecc1857d288530b1d4c0d7ad6d2eeb96ec3b8721e111b89f5c0a3"
+  },
+  "classesJarSha256": "46d1cd658bd425e88991c28254e125bbee28b51752224c2461fdde9983c7dbed",
+  "javaSourceSha256": "56ccba8d381688917a8ee28364ddbdfab34f5526e5aca1b44ac5f5440d870d67"
+}
