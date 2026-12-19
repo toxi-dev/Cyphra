@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src resource:; img-src resource:; form-action https://search.brave.com; base-uri 'none'; object-src 'none'" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#101115" />
+    <title>New tab — Cyphra</title>
+    <link rel="stylesheet" href="resource://cyphra-home/newtab.css" />
+  </head>
+  <body>
+    <main class="home-shell">
+      <header class="topbar">
+        <div class="topbar-actions">
+          <span id="cyphra-home-context" class="profile-context"></span>
+          <button id="cyphra-home-customize" class="quiet-action" type="button" aria-label="Customize Home, pinned sites and widgets">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+            Customize Home
+          </button>
+        </div>
+        <a class="brand" href="resource://cyphra-home/newtab.xhtml" title="Reload this new tab">
+          <img src="resource://cyphra-home/logo.svg" width="44" height="44" alt="" />
+          <strong id="cyphra-home-edition">Cyphra<span class="brand-edition"></span></strong>
+        </a>
+      </header>
+      <section id="cyphra-welcome" hidden="hidden" aria-labelledby="welcome-title">
+        <div>
+          <strong id="welcome-title" data-string="welcome-title">Make Cyphra yours</strong>
+          <p data-string="welcome-detail">Choose colors and spacing for this profile. You can return from Settings → Appearance.</p>
+        </div>
+        <button type="button" id="cyphra-home-start" data-string="welcome-start">Personalize</button>
+        <button type="button" id="cyphra-home-skip" data-string="welcome-skip">Skip</button>
+      </section>
+
+      <section id="cyphra-home-search-section" class="focus" aria-label="Search">
+        <form class="search" role="search" action="https://search.brave.com/search" method="get" aria-label="Web search">
+          <input id="cyphra-home-search" name="q" type="search" placeholder="Search the web" aria-label="Search the web" autocomplete="off" spellcheck="false" required="required" />
+          <button type="submit" class="search-submit" aria-label="Search" title="Search">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.7" cy="10.7" r="6.6"/><path d="m15.8 15.8 4.2 4.2"/></svg>
+          </button>
+        </form>
+      </section>
+
+      <nav id="cyphra-home-library" hidden="hidden" class="home-quick-actions" aria-label="Your browser">
+        <button type="button" id="cyphra-home-library-bookmarks"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg>Bookmarks<kbd aria-hidden="true">Ctrl+B</kbd></button>
+        <button type="button" id="cyphra-home-library-history"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2"/></svg>History<kbd aria-hidden="true">Ctrl+H</kbd></button>
+        <button type="button" id="cyphra-home-library-downloads"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Downloads<kbd aria-hidden="true">Ctrl+J</kbd></button>
+      </nav>
+
+      <div class="home-widgets">
+        <section id="cyphra-widget-blocked" hidden="hidden">
+          <h2>Blocked requests</h2>
+          <strong id="cyphra-widget-count">Unavailable</strong>
+          <span>Blocked requests, including trackers · this profile</span>
+        </section>
+        <section id="cyphra-widget-weather" hidden="hidden">
+          <h2>Weather · wttr.in</h2>
+          <span id="cyphra-weather-value" role="status"></span>
+          <button type="button" id="cyphra-home-weather">Load weather</button>
+        </section>
+        <section id="cyphra-widget-mail" hidden="hidden">
+          <h2>Mail</h2>
+          <button type="button" id="cyphra-home-mail">Open mail</button>
+        </section>
+      </div>
+
+      <section class="home-grid">
+        <section id="cyphra-home-pinned-section" hidden="hidden" class="home-section pins-section" aria-labelledby="bookmarks-heading">
+          <div class="section-heading">
+            <h2 id="bookmarks-heading">Pinned sites <span id="cyphra-pin-count" aria-live="polite"></span></h2>
+            <button id="cyphra-home-reload-pins" class="quiet-action" type="button" title="Read the Bookmarks Toolbar again">Reload pins</button>
+            <button id="cyphra-home-bookmarks" class="quiet-action" type="button" title="Open the bookmarks sidebar">All bookmarks</button>
+          </div>
+          <div id="cyphra-pin-search-row" class="pin-search" hidden="hidden">
+            <label for="cyphra-pin-search">Find a pinned site</label>
+            <input id="cyphra-pin-search" type="search" placeholder="Filter by title or site" maxlength="96" autocomplete="off" spellcheck="false" aria-controls="cyphra-home-pins" />
+            <span id="cyphra-pin-filter-status" role="status" aria-live="polite"></span>
+          </div>
+          <ul id="cyphra-home-pins" class="pins" hidden="hidden"></ul>
+          <p id="cyphra-pins-error" role="status" hidden="hidden">Pinned sites unavailable. Choose Reload pins to try again.</p>
+          <div id="cyphra-home-pins-empty" class="empty-state">
+            <p>Save a site to the Bookmarks Toolbar with <kbd>Ctrl+D</kbd> to pin it here.</p>
+          </div>
+        </section>
+
+        <section id="cyphra-home-briefing-section" hidden="hidden" class="home-section briefing-section" aria-labelledby="news-heading">
+          <div class="section-heading">
+            <h2 id="news-heading">News</h2>
+            <button id="cyphra-home-refresh" class="icon-action news-action" type="button" aria-label="Load news" title="Load news">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8a8 8 0 1 0 1 6M20 3v5h-5"/></svg>
+              <span id="cyphra-home-refresh-label">Load news</span>
+            </button>
+          </div>
+          <p id="cyphra-home-news-status" class="section-status" role="status" aria-live="polite">News loads only when requested.</p>
+          <ul id="cyphra-home-articles" class="articles" hidden="hidden"></ul>
+          <p id="cyphra-home-news-errors" class="news-errors" role="status" hidden="hidden"></p>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

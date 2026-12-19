@@ -1,0 +1,21 @@
+{
+  "windowsResourceCache": {
+    "version": "0.8.2",
+    "engineArchiveSha256": "c6a13741379b5c44b32ab7cb9b88801506f1b9fd0007f87afa3d0fddc9d97e8b",
+    "originalSha256": "60a5599071ec8eb530854f849f389df0523501daca0873cb545167f5eca7f608",
+    "iconSha256": "09d15991d0b0d038ad1f0ca164e4950fce995148272e81fe7b74e1474e1cbe2e",
+    "brandedSha256": {
+      "home": "aa76917b37e5e6929a6052bc80cd0e0b8ccbba3ca1bb797c637bdd14f9c032df",
+      "public": "aa42408913fb4e12f77c0b0340fe699f7a29a2c60df77dc1cf7dde362aaf10ce",
+      "team": "5d8b695a4e075e325cdede295711eb45aa1464da3e65ebdf1915f1cde060cbcd"
+    }
+  },
+  "rcedit": {
+    "version": "2.0.0",
+    "url": "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe",
+    "bytes": 1360384,
+    "sha256": "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a",
+    "source": "https://github.com/electron/rcedit/tree/v2.0.0",
+    "license": "MIT"
+  }
+}
