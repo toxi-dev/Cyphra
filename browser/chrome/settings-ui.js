@@ -422,6 +422,17 @@ var CyphraSettings = (() => {
     appearanceSelect(pageLayout, 'Ad count, weather and mail', 'widgets', [['auto','Side by side when possible'], ['stack','Stack vertically'], ['hide','Hide cards and keep choices']]);
     appearanceSelect(pageLayout, 'Page layout', 'homeLayout', everyday ? [['balanced','Balanced'], ['wide','Wide · more favorites'], ['focused','Focused · less clutter']] : [['balanced','Balanced · two columns'], ['wide','Wide · more room'], ['focused','Focused · one column']]);
     appearanceSelect(pageLayout, 'New tab background', 'backdrop', [['plain','Solid'], ['aurora','Aurora'], ['dots','Dot grid']]);
+    const colorPicker = field(pageLayout, 'Custom background colour', { id: 'cyphra-appearance-backgroundColor', type: 'color' });
+    colorPicker.addEventListener('change', () => saveAppearance('backgroundColor', colorPicker.value));
+    const resetColor = button(pageLayout, 'Use theme background', () => saveAppearance('backgroundColor', ''));
+    appearanceControls.push(state => {
+      colorPicker.value = state.backgroundColor || (state.resolvedTheme === 'light' ? '#f6f7f9' : '#101115');
+      colorPicker.disabled = Services.prefs.prefIsLocked(APPEARANCE_PREFERENCES.backgroundColor.pref);
+      resetColor.disabled = colorPicker.disabled || !state.backgroundColor;
+    });
+    appearanceSelect(pageLayout, 'Header and search alignment', 'homeAlignment', [['center','Centered'], ['start','Leading edge']]);
+    appearanceSelect(pageLayout, 'Homepage text size', 'homeTextSize', [['standard','Standard'], ['large','Large']]);
+    appearanceCheck(home, 'Show the Cyphra logo and title', 'showBrand');
     appearanceSelect(pageLayout, 'Pinned sites', 'pinStyle', [['cards','Cards'], ['tiles','Tiles'], ['list','Compact list']]);
     appearanceCheck(home, 'Show the search field', 'showSearch');
     appearanceCheck(home, 'Bookmarks, history and download shortcuts', 'showLibrary');

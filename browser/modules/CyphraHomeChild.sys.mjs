@@ -1,6 +1,6 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. https://mozilla.org/MPL/2.0/ */
-import { applyAppearance } from './appearance.sys.mjs';
+import { applyAppearance, customHomePalette } from './appearance.sys.mjs';
 
 const HOME_URI = 'resource://cyphra-home/newtab.xhtml';
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -115,7 +115,21 @@ export class CyphraHomeChild extends JSWindowActorChild {
     if (this.document !== document || generation !== this._generation || !state) return;
     this._layout = state.layout || {};
     this._private = Boolean(state.isPrivate);
-    if (state.appearance) applyAppearance(document, state.appearance);
+    const root = document.documentElement;
+    const palette = customHomePalette(state.appearance?.backgroundColor);
+    if (state.appearance) applyAppearance(document, palette ? { ...state.appearance, resolvedTheme: palette.theme } : state.appearance);
+    if (palette) {
+      root.setAttribute('cyphra-custom-color', '');
+      root.style.setProperty('--cy-home-color', palette.color, 'important');
+      root.style.setProperty('--cy-home-ink', palette.ink, 'important');
+    } else {
+      root.removeAttribute('cyphra-custom-color');
+      root.style.removeProperty('--cy-home-color');
+      root.style.removeProperty('--cy-home-ink');
+    }
+    root.setAttribute('cyphra-home-align', state.appearance?.homeAlignment || 'center');
+    root.setAttribute('cyphra-home-text', state.appearance?.homeTextSize || 'standard');
+    document.querySelector('.brand').hidden = state.appearance?.showBrand === false;
     document.documentElement.setAttribute('cyphra-backdrop', state.appearance?.backdrop || 'plain');
     document.documentElement.setAttribute('cyphra-pins', state.appearance?.pinStyle || 'cards');
     document.documentElement.setAttribute('cyphra-spacing', state.appearance?.spacing || 'standard');

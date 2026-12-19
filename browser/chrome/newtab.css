@@ -300,3 +300,25 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.015em; }
   .pins-section .section-heading { justify-content: flex-start; }
   .home-widgets section, .brand strong { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* Custom colour only affects the new tab. Keep cards on readable solid
+   surfaces and let forced-colour mode retain control of the palette. */
+@media (forced-colors: none) {
+  :root[cyphra-custom-color], :root[cyphra-custom-color] body { background-color: var(--cy-home-color); min-height: 100vh; }
+  :root[cyphra-custom-color] .home-shell { color: var(--cy-home-ink); }
+  :root[cyphra-custom-color] .topbar :is(.brand, .brand-edition, .profile-context, .quiet-action),
+  :root[cyphra-custom-color] .section-heading :is(h2, .quiet-action, .icon-action) { color: var(--cy-home-ink); }
+  :root[cyphra-custom-color] :is(.search, #cyphra-welcome, .home-widgets, .pins, .home-grid) { color: var(--cy-text); }
+  :root[cyphra-custom-color][cyphra-home-text] .home-grid { background: var(--cy-bg); border-radius: 16px; padding: 14px; }
+  :root[cyphra-custom-color] .home-grid .section-heading :is(h2, .quiet-action, .icon-action) { color: var(--cy-text); }
+  :root[cyphra-custom-color] :is(.topbar, .focus, .home-quick-actions) :is(a, button, input):focus-visible {
+    outline-color: var(--cy-home-ink);
+  }
+  :root[cyphra-custom-color][cyphra-backdrop] body { background-image: none; }
+}
+:root[cyphra-home-align="start"] .topbar { align-items: flex-start; }
+:root[cyphra-home-align="start"] .topbar-actions { width: 100%; }
+:root[cyphra-home-align="start"] .focus { margin-inline-start: 0; }
+:root[cyphra-home-align="start"] .home-quick-actions { justify-content: flex-start; }
+:root[cyphra-home-text="large"] { font-size: 16px; }
+:root[cyphra-home-text="large"] :is(.pin-name, .pin-host, .profile-context, .quiet-action, .section-heading h2, .home-widgets h2, .home-widgets span) { font-size: 1rem; }

@@ -448,7 +448,7 @@ test(EDITION.id + ' — new tab routes trusted clicks, honors Customize and keep
   for (let i = 0; i < 4; i++) child.receiveMessage({ name: 'Cyphra:HomeChanged' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reads, 1);
-  assert.equal(page.querySelector('.brand-edition').textContent, ' ' + label);
+  assert.equal(page.querySelector('.brand-edition').textContent, !home && EDITION.public ? '' : ' ' + label);
   assert.equal(node('cyphra-home-pins').children.length, 1);
   assert.equal(node('cyphra-home-pins').querySelector('a').href, 'https://example.org/');
   assert.equal(node('cyphra-home-context').textContent, home ? '' : EDITION.defaultMode === 'work' ? 'Work profile' : 'Personal profile');

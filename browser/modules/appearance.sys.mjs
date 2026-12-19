@@ -12,6 +12,10 @@ export const APPEARANCE_PREFERENCES = Object.freeze({
   showRail: { pref: 'cyphra.ui.toolRail', type: 'boolean', default: true },
   focus: { pref: 'cyphra.ui.focus', type: 'boolean', default: false },
   bookmarksToolbar: { pref: 'browser.toolbars.bookmarks.visibility', type: 'string', default: 'never', values: ['never', 'newtab', 'always'] },
+  backgroundColor: { pref: 'cyphra.home.backgroundColor', type: 'string', default: '', pattern: /^(?:#[0-9a-f]{6})?$/i },
+  homeAlignment: { pref: 'cyphra.home.alignment', type: 'string', default: 'center', values: ['center', 'start'] },
+  homeTextSize: { pref: 'cyphra.home.textSize', type: 'string', default: 'standard', values: ['standard', 'large'] },
+  showBrand: { pref: 'cyphra.home.showBrand', type: 'boolean', default: true },
   backdrop: { pref: 'cyphra.home.backdrop', type: 'string', default: 'plain', values: ['plain', 'aurora', 'dots'] },
   pinStyle: { pref: 'cyphra.home.pinStyle', type: 'string', default: 'cards', values: ['cards', 'tiles', 'list'] },
   spacing: { pref: 'cyphra.home.spacing', type: 'string', default: 'standard', values: ['compact', 'standard', 'airy'] },
@@ -43,7 +47,7 @@ export const ACCENTS = Object.freeze({
 function valid(definition, value) {
   return (definition.type === 'string' ? typeof value === 'string'
     : definition.type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean')
-    && (!definition.values || definition.values.includes(value));
+    && (!definition.values || definition.values.includes(value)) && (!definition.pattern || (value.length === 0 || value.length === 7) && definition.pattern.test(value));
 }
 
 export function readAppearance(prefs, systemDark = true) {
@@ -80,6 +84,17 @@ export function appearanceTokens(state) {
   tokens['--cy-accent-wash'] = theme === 'light' ? '#e1e7f0' : '#2a303b';
   tokens['--cy-rail-width'] = `${[36, 39, 46].includes(state.railWidth) ? state.railWidth : 39}px`;
   return tokens;
+}
+
+// Choose the stronger black/white contrast; either side is at least 4.58:1.
+export function customHomePalette(value) {
+  if (typeof value !== 'string' || value.length !== 7 || !/^#[0-9a-f]{6}$/i.test(value)) return null;
+  const [r, g, b] = value.slice(1).match(/../g).map(channel => {
+    const n = parseInt(channel, 16) / 255;
+    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+  });
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b >= Math.sqrt(0.0525) - 0.05;
+  return { color: value, ink: light ? '#000000' : '#ffffff', theme: light ? 'light' : 'graphite' };
 }
 
 export function applyAppearance(document, state) {

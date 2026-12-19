@@ -120,7 +120,7 @@ export class CyphraHomeParent extends JSWindowActorParent {
       const mode = window.CyphraModes?.info().mode;
       return { cards, welcome, news, pins, retainPins, isPrivate, layout, appearance, context: {
         mode: EDITION.id !== 'home' && (mode === 'work' || mode === 'personal') ? mode : null,
-        editionLabel: EDITION.organization || (EDITION.id === 'home' ? 'Home' : 'Public'),
+        editionLabel: EDITION.id === 'public' ? '' : EDITION.organization || (EDITION.id === 'home' ? 'Home' : ''),
       } };
     }
     if (message.name === 'Cyphra:RefreshNews') {

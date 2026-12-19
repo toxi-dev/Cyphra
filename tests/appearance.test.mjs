@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APPEARANCE_PREFERENCES, THEMES, ACCENTS, Appearance, readAppearance,
-  setAppearancePreference, resetAppearancePreferences, appearanceTokens } from '../browser/modules/appearance.sys.mjs';
+  setAppearancePreference, resetAppearancePreferences, appearanceTokens, customHomePalette } from '../browser/modules/appearance.sys.mjs';
 
 const shipped = JSON.parse(readFileSync(new URL('../browser/preferences.json', import.meta.url))).defaults;
 test('appearance fallbacks match shipped preferences', () => {
@@ -104,4 +104,28 @@ test('window binding updates real tokens, preserves draggable sidebars and unreg
     assert.equal(attributes.get('cyphra-theme'),'light'); assert.equal(prefs.user.get('browser.theme.content-theme'),2);
     callbacks.get('unload')(); assert.equal(prefs.observers.size,0); assert.equal(mediaListener,null);
   } finally { delete globalThis.Services; }
+});
+
+test('custom homepage colour is validated, readable, scoped and resettable', () => {
+  const personal = preferences(), work = preferences();
+  setAppearancePreference(personal, 'backgroundColor', '#a13cd8');
+  setAppearancePreference(personal, 'homeAlignment', 'start');
+  setAppearancePreference(personal, 'homeTextSize', 'large');
+  setAppearancePreference(personal, 'showBrand', false);
+  assert.equal(readAppearance(personal).backgroundColor, '#a13cd8');
+  assert.equal(readAppearance(work).backgroundColor, '');
+  for (const bad of ['red', '#123', '#123456\\n', 'url(https://example.test)', '#12345678']) {
+    assert.equal(customHomePalette(bad), null);
+    assert.throws(() => setAppearancePreference(personal, 'backgroundColor', bad));
+  }
+  for (let x = 0; x < 256; x++) {
+    const value = '#' + x.toString(16).padStart(2, '0').repeat(3);
+    const palette = customHomePalette(value);
+    const levels = [luminance(value), luminance(palette.ink)].sort((a,b) => b-a);
+    assert.ok((levels[0]+.05)/(levels[1]+.05) >= 4.5, value);
+  }
+  resetAppearancePreferences(personal);
+  assert.equal(readAppearance(personal).backgroundColor, '');
+  assert.equal(readAppearance(personal).showBrand, true);
+  assert.equal(readAppearance(personal).homeAlignment, 'center');
 });
