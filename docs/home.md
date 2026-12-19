@@ -8,7 +8,7 @@ Cyphra Home is the third edition. [Cyphra](https://github.com/toxi-dev/Cyphra) r
 
 Use complete, signed-release packages from [Cyphra Home releases](https://github.com/toxi-dev/Cyphra-Home/releases). Windows packages are named `Cyphra-Home-<version>-win-x64.exe` or `.zip`; Linux packages are `Cyphra-Home-<version>-linux-x64.tar.gz`. Android packages are `Cyphra-Home-<version>-android-universal.apk` and require Android 10 or later.
 
-On Windows, run the installer or extract the whole ZIP and open `Cyphra.exe`. On Linux, extract the whole archive and run `./Cyphra/cyphra` as your desktop user. GTK/NSS libraries, Python 3.9+ and util-linux `flock` are required. Android has its own version schedule and release tags.
+On Windows, run the installer or extract the whole ZIP and open `Cyphra.exe`. On Linux, verify the Linux archive with its release checksum, then extract the whole archive and run ./Cyphra/install-linux without sudo to register Cyphra Home in your app menu. For older packages or portable use, run `./Cyphra/cyphra` as your desktop user. GTK/NSS libraries, Python 3.9+ and util-linux `flock` are required. Android has its own version schedule and release tags.
 
 Settings → Updates checks the public `toxi-dev/Cyphra-Home` repository without an account. Automatic checks start off. A download must match the Home edition's pinned ECDSA signature, repository, filename, size and SHA-256. Installing a new release preserves your external profile. Home refuses packages from the other editions. The Windows installer does not carry an Authenticode signature; Cyphra's release signature is separate.
 

@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+die(){ printf '%s\n' "$*" >&2; exit 1; }
+(( EUID != 0 )) || die 'Run this as your desktop user, without sudo.'
+[[ $# == 0 ]] || die 'Usage: ./install-linux'
+src=$(cd -- "$(dirname -- "$0")" && pwd -P)
+desktop=
+for id in org.cyphra.browser org.cyphra.home org.byteteam.cyphra; do
+  if [[ -f "$src/$id.desktop" ]]; then
+    [[ -z "$desktop" ]] || die 'Multiple edition launchers in this archive.'
+    desktop=$id
+  fi
+done
+[[ -n "$desktop" && -x "$src/cyphra" && -x "$src/cyphra-update" && -x "$src/runtime/librewolf" ]] ||
+  die 'Extract the complete Cyphra Linux archive first.'
+data=$(realpath -m -- "${XDG_DATA_HOME:-$HOME/.local/share}")
+[[ "$data" = /* && "$data" != *[$'\n\r\t"\\`$%']* ]] || die 'Unsupported XDG_DATA_HOME path.'
+parent="$data/cyphra-apps/$desktop"
+app="$parent/Cyphra"
+menu="$data/applications"
+[[ ! -e "$app" && ! -L "$app" ]] || die 'Cyphra is installed here already. Open Settings → Updates.'
+mkdir -p -- "$parent" "$menu"; [[ "$(realpath -- "$parent")" = "$parent" ]] || die 'The application folder must not contain symbolic links.'
+stage=$(mktemp -d -- "$parent/.install.XXXXXXXX")
+launcher=$(mktemp -- "$menu/.cyphra.XXXXXXXX")
+trap 'rm -rf -- "$stage"; rm -f -- "$launcher"' EXIT
+cp -a -- "$src" "$stage/Cyphra"
+while IFS= read -r line; do
+  case "$line" in
+    Exec=cyphra\ *) printf 'Exec="%s/cyphra" %s\n' "$app" "${line#Exec=cyphra }";;
+    Icon=cyphra) printf 'Icon=%s/cyphra.png\n' "$app";;
+    *) printf '%s\n' "$line";;
+  esac
+done < "$src/$desktop.desktop" > "$launcher"
+chmod 644 "$launcher"
+mv -T --no-clobber -- "$stage/Cyphra" "$app"
+[[ ! -e "$stage/Cyphra" ]] || die 'Another install already completed.'
+if ! mv -Tf -- "$launcher" "$menu/$desktop.desktop"; then
+  mv -T -- "$app" "$stage/Cyphra"
+  die 'Could not register the app menu entry; installation was rolled back.'
+fi
+printf 'Installed. Search for Cyphra in your app menu.\n'

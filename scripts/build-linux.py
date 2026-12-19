@@ -65,7 +65,7 @@ def engine_executables(reference):
                 names.add(str(PurePosixPath('Cyphra/runtime', *parts[1:])))
     if 'Cyphra/runtime/librewolf' not in names:
         raise RuntimeError('Pinned Linux engine is missing executable metadata.')
-    return names | {'Cyphra/cyphra', 'Cyphra/cyphra-update'}
+    return names | {'Cyphra/cyphra', 'Cyphra/cyphra-update', 'Cyphra/install-linux'}
 
 
 def main():
@@ -105,6 +105,8 @@ def main():
     if config['public']:
         file = stage / 'cyphra-update'; file.write_text(file.read_text().replace("CYPHRA_EDITION = 'team'", "CYPHRA_EDITION = " + repr(config['id'])))
     (stage / 'cyphra-update').chmod(0o755)
+    shutil.copy2(ROOT / 'launcher' / 'install-linux', stage / 'install-linux')
+    (stage / 'install-linux').chmod(0o755)
     shutil.copy2(ROOT / 'launcher' / 'org.byteteam.cyphra.desktop', stage / 'org.byteteam.cyphra.desktop')
     if config['public']:
         file = stage / 'org.byteteam.cyphra.desktop'
@@ -143,7 +145,7 @@ def main():
                 required_mode = 0o755 if member.name in executable_modes else 0o644
                 if member.mode != required_mode:
                     raise RuntimeError('Invalid normalized Linux archive permission: ' + member.name)
-        for launcher in ('Cyphra/cyphra', 'Cyphra/cyphra-update', 'Cyphra/runtime/librewolf'):
+        for launcher in ('Cyphra/cyphra', 'Cyphra/cyphra-update', 'Cyphra/install-linux', 'Cyphra/runtime/librewolf'):
             if not archive.getmember(launcher).mode & 0o100:
                 raise RuntimeError('Linux archive launcher is not executable: ' + launcher)
         if not {'Cyphra/cyphra', 'Cyphra/runtime/librewolf', 'Cyphra/LICENSE'}.issubset(names):
@@ -154,7 +156,7 @@ def main():
             digest.update(block)
     output.with_name(output.name + '.sha256').write_text(f'{digest.hexdigest()}  {output.name}\n', encoding='utf-8')
     print(f'{output.name}: {output.stat().st_size:,} bytes, SHA-256 {digest.hexdigest()}')
-    print('Extract the complete archive and run ./Cyphra/cyphra as an ordinary desktop user.')
+    print('Extract the complete archive and run ./Cyphra/install-linux as an ordinary desktop user.')
 
 
 if __name__ == '__main__':

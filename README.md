@@ -1,15 +1,15 @@
 # Cyphra
 
-An independent, open-source Gecko browser for Windows and Linux. Version **0.7.3** uses verified LibreWolf 158.0.1-2 / Gecko 158.0.1 engine inputs. Cyphra has no Chromium runtime, browser telemetry, advertisements on its home page, or required team account.
+An independent, open-source Gecko browser for Windows and Linux. Builds use verified LibreWolf / Gecko engine inputs. Cyphra has no Chromium runtime, browser telemetry, advertisements on its home page, or required team account.
 
 For everyday browsing without the security workspace, [Cyphra Home](https://github.com/toxi-dev/Cyphra-Home) is a separate edition with one Personal profile, a simpler new tab and the same core ad blocking and update checks. This Cyphra edition keeps its Work mode and tools.
 
 ## Install
 
-Download a complete package from [Cyphra 0.7.3 releases](https://github.com/toxi-dev/Cyphra/releases/tag/v0.7.3).
+Download the matching package from [GitHub Releases](https://github.com/toxi-dev/Cyphra/releases/latest).
 
-- Windows x64: run [Cyphra-Public-0.7.3-win-x64.exe](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-win-x64.exe), or extract the entire [Windows ZIP](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-win-x64.zip) and run `Cyphra.exe`.
-- Linux x64: extract [Cyphra-Public-0.7.3-linux-x64.tar.gz](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-linux-x64.tar.gz), then run `./Cyphra/cyphra` as your desktop account. GTK/NSS desktop libraries, Python 3.9+ and util-linux `flock` are required.
+- Windows x64: run the Cyphra-Public Windows installer, or extract the entire Windows ZIP and run Cyphra.exe.
+- Linux x64: download the Linux archive and its corresponding .sha256 file from the same release. From the download directory, run sha256sum -c against the .sha256 file. If it reports OK, extract the complete archive and run ./Cyphra/install-linux without sudo. Find Cyphra in your app menu. GTK/NSS, Python 3.9+ and util-linux flock are required. Before the bundled installer was introduced, the portable launcher is ./Cyphra/cyphra.
 
 The public edition installs separately from Cyphra Team and does not use its profiles, sync server, update credentials, or releases.
 
@@ -57,7 +57,7 @@ python3 scripts/build-linux.py --edition public
 python3 scripts/build-source.py --edition public
 ```
 
-Output is in `dist/0.7.3/public/`. The release signer requires the separately held maintainer key; no private signing key is present here.
+Output is in `dist/<version>/public/`. The release signer requires the separately held maintainer key; no private signing key is present here.
 
 ## Privacy and licenses
 
