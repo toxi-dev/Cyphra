@@ -1,15 +1,29 @@
 # Cyphra
 
-An independent, open-source Gecko browser for Windows and Linux. Version **0.7.3** uses verified LibreWolf 158.0.1-2 / Gecko 158.0.1 engine inputs. Cyphra has no Chromium runtime, browser telemetry, advertisements on its home page, or required team account.
+An independent, open-source Gecko browser for Windows and Linux. It uses verified LibreWolf / Gecko engine inputs. Cyphra has no Chromium runtime, browser telemetry, advertisements on its home page, or required team account.
 
 For everyday browsing without the security workspace, [Cyphra Home](https://github.com/toxi-dev/Cyphra-Home) is a separate edition with one Personal profile, a simpler new tab and the same core ad blocking and update checks. This Cyphra edition keeps its Work mode and tools.
 
 ## Install
 
-Download a complete package from [Cyphra 0.7.3 releases](https://github.com/toxi-dev/Cyphra/releases/tag/v0.7.3).
+Download the current complete packages from [Cyphra releases](https://github.com/toxi-dev/Cyphra/releases).
 
-- Windows x64: run [Cyphra-Public-0.7.3-win-x64.exe](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-win-x64.exe), or extract the entire [Windows ZIP](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-win-x64.zip) and run `Cyphra.exe`.
-- Linux x64: extract [Cyphra-Public-0.7.3-linux-x64.tar.gz](https://github.com/toxi-dev/Cyphra/releases/download/v0.7.3/Cyphra-Public-0.7.3-linux-x64.tar.gz), then run `./Cyphra/cyphra` as your desktop account. GTK/NSS desktop libraries, Python 3.9+ and util-linux `flock` are required.
+### Linux (one command)
+
+On an x86-64 glibc-based Linux distribution, open a terminal as your regular user and run:
+
+```sh
+curl -fsSLo install-linux.py https://raw.githubusercontent.com/toxi-dev/Cyphra/main/install-linux.py && python3 install-linux.py
+```
+
+The [installer](install-linux.py) downloads the pinned Cyphra 0.8.2 archive from GitHub, checks its SHA-256, installs it under your user account and adds Cyphra to the desktop app menu. No sudo or distro-specific package manager is required. Requires Python 3.9+, curl, bash, util-linux `flock`, glibc, GTK 3/NSS/ALSA desktop libraries and a desktop session. ARM and musl-only distributions (such as stock Alpine) are not supported by this binary. If a dependency is missing, use your distro's package manager to install it first.
+
+Open **Cyphra** from your app menu. To uninstall, remove its per-user application directory and desktop entry; profiles remain separate. Use Settings → Updates to upgrade an existing installation. The manual [Linux archive](https://github.com/toxi-dev/Cyphra/releases/download/v0.8.2/Cyphra-Public-0.8.2-linux-x64.tar.gz) remains available.
+
+### Windows and Android
+
+- Windows x64: run the complete Windows installer from the release page, or extract the entire Windows ZIP and open `Cyphra.exe`.
+- Android: use the APK from an Android release tag on the same release page.
 
 The public edition installs separately from Cyphra Team and does not use its profiles, sync server, update credentials, or releases.
 
@@ -39,7 +53,7 @@ Public GitHub updates do not need a token. Automatic checks default off. A relea
 
 ## Android
 
-Cyphra Android **0.1.2** uses native Android controls and GeckoView, with separate Work/Personal profiles, local Shields, Brave Search, selectable DNS, manual encrypted bookmark sync and verified APK updates. Android 10 or later is required. See [Android installation, build and privacy details](android/README.md). Android releases use `android-v0.1.2` independently of desktop releases.
+Cyphra Android uses native Android controls and GeckoView, with separate Work/Personal profiles, local Shields, Brave Search, selectable DNS, manual encrypted bookmark sync and verified APK updates. Android 10 or later is required. See [Android installation, build and privacy details](android/README.md). Android releases use separate `android-v…` tags, independently of desktop releases.
 
 ## Build
 
@@ -57,7 +71,7 @@ python3 scripts/build-linux.py --edition public
 python3 scripts/build-source.py --edition public
 ```
 
-Output is in `dist/0.7.3/public/`. The release signer requires the separately held maintainer key; no private signing key is present here.
+Output is in `dist/<version>/public/`. The release signer requires the separately held maintainer key; no private signing key is present here.
 
 ## Privacy and licenses
 
