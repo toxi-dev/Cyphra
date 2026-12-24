@@ -16,8 +16,23 @@ def adb(*args):
 def shell(command):return adb('shell',command)
 
 def nodes():
-    shell('uiautomator dump /sdcard/cyphra-window.xml')
-    return list(ET.fromstring(shell('cat /sdcard/cyphra-window.xml')).iter('node'))
+    # AVD accessibility can be busy on cold Gecko startup. Never parse an old
+    # successful dump when the current snapshot did not produce a file.
+    path='/sdcard/cyphra-window.xml'
+    error=None
+    for attempt in range(5):
+        try:
+            subprocess.run(['adb','shell',f'rm -f {path} && uiautomator dump {path}'],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=16, check=True)
+            result=subprocess.check_output(['adb','shell','cat',path],stderr=subprocess.STDOUT,timeout=8)
+            tree=list(ET.fromstring(result.strip()).iter('node'))
+            if tree:
+                return tree
+            error=ValueError('no nodes in the current snapshot')
+        except (subprocess.SubprocessError,ET.ParseError) as err:
+            error=err
+        time.sleep(0.35*(attempt+1))
+    raise RuntimeError('No fresh native Android accessibility snapshot after five attempts') from error
 
 def click(label):
     for attempt in range(2):

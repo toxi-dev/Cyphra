@@ -363,11 +363,11 @@ class NativeSafety:
             self.open(self.url('attachment', attachment_run))
             def dialog():
                 tree = self.nodes()
-                return tree if any(node.get('text') == 'Save download?' for node in tree) else None
+                return tree if any(node.get('text') == 'Download file?' for node in tree) else None
             tree = self.wait(dialog, 'Attachment did not show native confirmation.', seconds=12)
             filename = 'cyphra-safety-' + attachment_run + '.txt'
             need(any(filename in node.get('text', '') for node in tree), 'Attachment filename differs.')
-            self.tap(self.bound(tree, 'Cancel' if action == 'cancel' else 'Save'))
+            self.tap(self.bound(tree, 'Cancel' if action == 'cancel' else 'Download'))
             after_dialog = time.monotonic_ns()
             first = self.event(run, 'tick-complete', after=after_dialog, seconds=6)
             second = self.event(run, 'tick-complete', after=first['monotonicNs'], seconds=4)
@@ -383,6 +383,8 @@ class NativeSafety:
             # A navigation can cancel a completion report without canceling
             # its callback. Do not invent a host completion time or use the
             # delayed arrival of another POST as an actual callback boundary.
+            if action == 'save':
+                self.shell('input keyevent 4')
             inspection_started = time.monotonic_ns()
             self.click('Inspect timer identity')
             carrier = self.event(run, 'inspect', after=inspection_started, seconds=8)

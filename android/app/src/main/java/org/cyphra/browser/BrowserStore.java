@@ -28,6 +28,7 @@ public final class BrowserStore {
         preferences = context.getApplicationContext().getSharedPreferences("cyphra-data-" + mode, Context.MODE_PRIVATE);
     }
 
+    boolean isNewProfile() { return preferences.getAll().isEmpty(); }
     public String mode() { return mode; }
     public String edition() { return edition; }
     public boolean booleanPref(String key, boolean fallback) { return preferences.getBoolean(key, fallback); }
@@ -36,6 +37,12 @@ public final class BrowserStore {
     public void setStringPref(String key, String value) { commit(preferences.edit().putString(key, value)); }
     public void removePref(String key) { commit(preferences.edit().remove(key)); }
     public void removePrefs(String... keys) { SharedPreferences.Editor edit=preferences.edit();for(String key:keys)edit.remove(key);commit(edit); }
+
+    void saveHomeLayout(java.util.function.Consumer<SharedPreferences.Editor> configure) {
+        SharedPreferences.Editor edit=preferences.edit();
+        configure.accept(edit);
+        commit(edit);
+    }
 
     public JSONArray bookmarks() { return read("bookmarks"); }
     public JSONArray history() { return read("history"); }

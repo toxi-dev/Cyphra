@@ -52,4 +52,21 @@ public final class DownloadPolicyTest {
             assertEquals("application/octet-stream", DownloadPolicy.derive("https://example.org/file", null, value).mimeType);
         assertEquals("application/vnd.example+json", DownloadPolicy.derive("https://example.org/file", null, "application/vnd.example+json; version=1").mimeType);
     }
+
+    @Test public void contentLengthOnlyAppliesToUnencodedResponseBodies() {
+        assertEquals(4294967296L, DownloadPolicy.contentLength("4294967296", null, null));
+        assertEquals(0, DownloadPolicy.contentLength("0", " identity ", null));
+        assertEquals(-1, DownloadPolicy.contentLength("20", "gzip", null));
+        assertEquals(-1, DownloadPolicy.contentLength("20", null, "chunked"));
+        assertEquals(-1, DownloadPolicy.contentLength("20,20", null, null));
+        assertEquals(-1, DownloadPolicy.contentLength("9223372036854775808", null, null));
+        assertEquals(-1, DownloadPolicy.contentLength(null, null, null));
+    }
+    @Test public void percentageCannotOverflowOrReportCompletionEarly() {
+        assertEquals(0, DownloadPolicy.percent(9, -1));
+        assertEquals(0, DownloadPolicy.percent(0, 100));
+        assertEquals(50, DownloadPolicy.percent((1L << 60), (1L << 61)));
+        assertEquals(99, DownloadPolicy.percent(Long.MAX_VALUE-1, Long.MAX_VALUE));
+        assertEquals(100, DownloadPolicy.percent(Long.MAX_VALUE, Long.MAX_VALUE));
+    }
 }

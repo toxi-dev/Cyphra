@@ -94,12 +94,15 @@ def main():
                 trigger_download(args.package, 'http://127.0.0.1:8765/download?run=' + attachment)
                 filename = 'cyphra-report-' + attachment[:64] + '.txt'
                 assert any(filename in node.get('text', '') for node in nodes())
-                click('Cancel' if action == 'cancel' else 'Save')
+                click('Cancel' if action == 'cancel' else 'Download')
                 if action == 'save':
                     for _ in range(20):
-                        if not any('Saving download' in node.get('text', '') for node in nodes()):
+                        if any(node.get('text') == 'Download complete' for node in nodes()):
                             break
                         time.sleep(.3)
+                    else:
+                        raise AssertionError("Native download did not complete")
+                    shell("input keyevent 4")
                 assert_address(url)
                 totals.append(measured_total(expected_increment * number))
                 observed = phase(run, number)

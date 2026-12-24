@@ -23,15 +23,16 @@ import java.util.Arrays;
 /** Native chrome preferences only. These never change Gecko, DNS or protection policy. */
 final class Appearance {
     static final String PREFIX="appearance.";
-    static final String[] KEYS={"theme","accent","density","text-scale","toolbar-forward","toolbar-reload","home-bookmarks","home-reading","home-layout","home-bookmark-count","home-quick-actions","home-alignment","widget-ads","widget-news","widget-mail","widget-city"};
-    final String theme,accent,density,scaleChoice,homeLayout,bookmarkCountChoice,homeAlignment;
+    static final String[] KEYS={"home-date","home-background","home-links","theme","accent","density","address-position","text-scale","toolbar-forward","toolbar-reload","home-bookmarks","home-reading","home-layout","home-bookmark-count","home-quick-actions","home-alignment","widget-ads","widget-news","widget-mail","widget-city"};
+    final String theme,accent,density,addressPosition,scaleChoice,homeLayout,bookmarkCountChoice,homeAlignment;
     final boolean light,forward,reload,bookmarks,reading,quickActions;
     final int background,panel,line,text,muted,accentColor,bookmarkCount;
     final float textScale;
 
     Appearance(Context context,BrowserStore store){
         theme=choice(store,"theme",BuildConfig.HOME?"system":"graphite","graphite","black","light","system");
-        accent=choice(store,"accent","neutral","neutral","blue","teal","amber");
+        accent=choice(store,"accent","system","system","neutral","blue","teal","amber");
+        addressPosition=choice(store,"address-position","top","top","bottom");
         density=choice(store,"density","comfortable","compact","comfortable");
         scaleChoice=choice(store,"text-scale","100","90","100","110","125");
         homeLayout=choice(store,"home-layout",BuildConfig.HOME?"grid":"list","list","grid");
@@ -43,12 +44,23 @@ final class Appearance {
         if(light){background=0xfff7f7f5;panel=0xffffffff;line=0xffddddda;text=0xff20211f;muted=0xff656760;}
         else if("black".equals(theme)){background=Color.BLACK;panel=0xff111214;line=0xff292c31;text=0xfff1f2f4;muted=0xffa0a6b0;}
         else{background=0xff121314;panel=0xff1c1d1f;line=0xff303235;text=0xfff2f2ef;muted=0xffa8aaa6;}
-        switch(accent){case "blue":accentColor=light?0xff345c93:0xff9ebce5;break;case "teal":accentColor=light?0xff226b62:0xff99c8bd;break;case "amber":accentColor=light?0xff865807:0xffd9bd83;break;default:accentColor=light?0xff424b59:0xffcad2df;}
+        accentColor=resolveAccent(context,accent,light);
         forward=store.booleanPref(PREFIX+"toolbar-forward",true);reload=store.booleanPref(PREFIX+"toolbar-reload",false);
-        bookmarks=store.booleanPref(PREFIX+"home-bookmarks",true);reading=!BuildConfig.HOME&&store.booleanPref(PREFIX+"home-reading",false);
+        bookmarks=HomeStudio.visible(store,"bookmarks");reading=!BuildConfig.HOME&&store.booleanPref(PREFIX+"home-reading",false);
+    }
+    static int resolveAccent(Context context,String accent,boolean light){
+        if("system".equals(accent)&&Build.VERSION.SDK_INT>=31){
+            int color=context.getColor(light?android.R.color.system_accent1_800:android.R.color.system_accent1_200);
+            // Retain contrast on the tinted Home surface even with vendor palettes.
+            if(light?Color.luminance(color)<=.11f:Color.luminance(color)>=.42f)return color;
+        }
+        return accentColor(accent,light);
+    }
+    static int accentColor(String accent,boolean light){
+        switch(accent){case "blue":return light?0xff345c93:0xff9ebce5;case "teal":return light?0xff226b62:0xff99c8bd;case "amber":return light?0xff865807:0xffd9bd83;default:return light?0xff424b59:0xffcad2df;}
     }
     private static String choice(BrowserStore store,String key,String fallback,String... allowed){String value=store.stringPref(PREFIX+key,fallback);return Arrays.asList(allowed).contains(value)?value:fallback;}
-    static void reset(BrowserStore store){String[] names=new String[KEYS.length];for(int i=0;i<KEYS.length;i++)names[i]=PREFIX+KEYS[i];store.removePrefs(names);}
+    static void reset(BrowserStore store){String[] names=new String[KEYS.length];for(int i=0;i<KEYS.length;i++)names[i]=PREFIX+KEYS[i];store.removePrefs(names);store.removePrefs("home.studio.bookmarks","home.studio.shields",HomeStyle.COLOR,HomeStyle.COLOR_END,HomeStyle.COLOR_MODE,HomeStyle.COLOR_DIRECTION,HomeStyle.COLOR_BLEND,PREFIX+"home-spacing",PREFIX+"home-width");}
     boolean compact(){return "compact".equals(density);}
     int toolbarHeight(){return compact()?48:56;}
     int rowPadding(){return compact()?9:14;}

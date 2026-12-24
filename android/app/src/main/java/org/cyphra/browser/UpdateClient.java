@@ -59,19 +59,22 @@ public final class UpdateClient {
         public final String edition, repository, keyId, keySPKI, assetPrefix, currentVersion, packageName;
         private final String releasePackageName;
         public final long versionCode;
+        public final boolean compatibilityChannel;
         public Config(String edition, String repository, String keyId, String keySPKI,
                       String assetPrefix, String currentVersion, long versionCode, String packageName) {
             String expectedRepository = EditionPolicy.repository(edition);
-            String expectedPackage = "org.cyphra.browser." + edition;
+            String expectedPackage = AndroidReleaseChannel.packageName(edition,false);
+            boolean compatibility = AndroidReleaseChannel.compatibleInstalled(edition,packageName);
             boolean allowedDebugPackage = BuildConfig.DEBUG && (expectedPackage + ".debug").equals(packageName);
             if (!expectedRepository.equals(repository) || !EditionPolicy.assetPrefix(edition).equals(assetPrefix)
-                || !EditionPolicy.keyId(edition).equals(keyId) || !(expectedPackage.equals(packageName) || allowedDebugPackage)
+                || !EditionPolicy.keyId(edition).equals(keyId) || !(expectedPackage.equals(packageName) || allowedDebugPackage || compatibility)
                 || !VERSION.matcher(currentVersion).matches() || versionCode < 1)
                 throw new IllegalArgumentException("Invalid Android update configuration.");
             this.edition = edition; this.repository = repository; this.keyId = keyId;
             this.keySPKI = keySPKI; this.assetPrefix = assetPrefix;
             this.currentVersion = currentVersion; this.versionCode = versionCode; this.packageName = packageName;
             this.releasePackageName = expectedPackage;
+            this.compatibilityChannel=compatibility;
         }
     }
 
@@ -81,12 +84,14 @@ public final class UpdateClient {
         public final long size, versionCode;
         public final boolean newer;
         private final String envelope, url;
+        private final String channelTag;
         private Offer(JSONObject manifest, String envelope, String url, boolean newer) throws Exception {
             JSONObject asset = manifest.getJSONObject("assets").getJSONObject("android-universal");
             this.version = manifest.getString("version"); this.published = manifest.getString("published");
             this.packageName = manifest.getString("packageName"); this.versionCode = manifest.getLong("versionCode");
             this.name = asset.getString("name"); this.size = asset.getLong("size"); this.sha256 = asset.getString("sha256");
             this.envelope = envelope; this.url = url; this.newer = newer;
+            this.channelTag=manifest.getString("tag");
         }
     }
 
@@ -141,6 +146,7 @@ public final class UpdateClient {
         return (SecretKey) keys.getKey(credentialAlias(), null);
     }
     private synchronized String credential() throws Exception {
+        if (!requiresToken()) return "";
         String serialized = store.stringPref("github-token-encrypted", "");
         if (serialized.isEmpty()) {
             if (requiresToken()) throw new IllegalStateException("Add a GitHub token with Contents read access to the private Team repository.");
@@ -169,6 +175,7 @@ public final class UpdateClient {
     /** Android tags are independent of desktop releases and GitHub's latest pointer. */
     public synchronized Offer check() throws Exception {
         String token = credential();
+        if (config.compatibilityChannel) return checkCompatibility(token);
         JSONObject selected = null;
         String selectedVersion = null;
         for (int page = 1; page <= 5; page++) {
@@ -202,15 +209,52 @@ public final class UpdateClient {
         return new Offer(manifest, envelope, apk.getString("url"), order > 0 && code > config.versionCode);
     }
 
-    public synchronized File download(Offer offer) throws Exception {
+    /**
+     * Existing side-by-side APKs use a distinct package namespace and canonical GitHub Android
+     * prerelease tags. GitHub digest/length protects transport; the installed APK's exact signer
+     * and package are the required installation authorization. The stable signed manifest path
+     * above stays independent and is not weakened.
+     */
+    private String compatibilityAssetPrefix(){return "team".equals(config.edition)?"Cyphra-Team":config.assetPrefix;}
+
+    private Offer checkCompatibility(String token) throws Exception {
+        JSONObject selected=null; AndroidReleaseChannel.Release candidate=null; String tag=null;
+        for(int page=1;page<=5;page++){
+            JSONArray releases=new JSONArray(utf8(request(api+"/releases?per_page=30&page="+page,token,2*1024*1024,-1,null,false)));
+            if(releases.length()>30) throw failure("GitHub returned unsupported Android release metadata.");
+            for(int i=0;i<releases.length();i++){
+                JSONObject row=releases.getJSONObject(i);
+                String currentTag=row.optString("tag_name");
+                AndroidReleaseChannel.Release parsed=AndroidReleaseChannel.parse(currentTag,row.optBoolean("draft",true),row.optBoolean("prerelease",false));
+                if(!AndroidReleaseChannel.newer(parsed,config.currentVersion,config.versionCode))continue;
+                int order=candidate==null?1:compareVersions(parsed.version,candidate.version);
+                if(order>0 || (order==0 && parsed.code>candidate.code)){selected=row;candidate=parsed;tag=currentTag;}
+            }
+            if(releases.length()<30)break;
+        }
+        if(selected==null)return null;
+        String name=candidate.fileName(compatibilityAssetPrefix());
+        JSONObject asset=releaseAsset(selected,name,-1,APK_LIMIT);
+        String digest=asset.optString("digest");
+        if(!digest.matches("sha256:[a-f0-9]{64}")) throw failure("The Android release has no verified GitHub SHA-256 metadata.");
+        String published=selected.optString("published_at");
+        try {java.time.Instant.parse(published);} catch(Exception e){throw failure("The Android release has no valid publication date.");}
+        JSONObject entry=new JSONObject().put("name",name).put("size",integer(asset,"size")).put("sha256",digest.substring(7));
+        JSONObject metadata=new JSONObject().put("version",candidate.version).put("tag",tag).put("versionCode",candidate.code)
+            .put("packageName",config.packageName).put("published",published).put("assets",new JSONObject().put("android-universal",entry));
+        return new Offer(metadata,null,asset.getString("url"),true);
+    }
+
+    public File download(Offer offer) throws Exception {return download(offer,null);}
+    public synchronized File download(Offer offer,java.util.function.LongConsumer progress) throws Exception {
         if (offer == null || !offer.newer) throw failure("A newer verified Android release is required.");
         validateOffer(offer);
         if (!directory.isDirectory() && !directory.mkdirs()) throw failure("The update cache could not be created.");
-        File target = new File(directory, offer.name), temporary = new File(directory, offer.name + ".part");
+        File target = new File(directory, offer.name), temporary = new File(directory, offer.name + ".part.apk");
         if (temporary.exists() && !temporary.delete()) throw failure("An old incomplete download could not be removed.");
         try {
-            request(offer.url, credential(), APK_LIMIT, offer.size, temporary, true);
-            if (!offer.sha256.equals(hash(temporary))) throw failure("The downloaded APK failed its signed SHA-256 check.");
+            request(offer.url, credential(), APK_LIMIT, offer.size, temporary, true,progress);
+            if (!offer.sha256.equals(hash(temporary))) throw failure("The downloaded APK failed its SHA-256 check.");
             verifyPackage(temporary, offer);
             if (target.exists() && !target.delete()) throw failure("An old update could not be replaced.");
             if (!temporary.renameTo(target)) throw failure("The verified update could not be saved.");
@@ -234,6 +278,15 @@ public final class UpdateClient {
 
     private void validateOffer(Offer offer) throws Exception {
         if (offer == null || !offer.newer || !isApiAsset(offer.url)) throw failure("This update was not verified by Cyphra.");
+        if(config.compatibilityChannel){
+            AndroidReleaseChannel.Release channel=AndroidReleaseChannel.parse(offer.channelTag,false,true);
+            if(offer.envelope!=null || !AndroidReleaseChannel.newer(channel,config.currentVersion,config.versionCode)
+                || !channel.version.equals(offer.version) || channel.code!=offer.versionCode
+                || !config.packageName.equals(offer.packageName) || !channel.fileName(compatibilityAssetPrefix()).equals(offer.name)
+                || offer.size<1 || offer.size>APK_LIMIT || !offer.sha256.matches("[a-f0-9]{64}"))
+                throw failure("This Android update does not match the installed release channel.");
+            return;
+        }
         JSONObject manifest = verifyManifest(offer.envelope);
         JSONObject asset = manifest.getJSONObject("assets").getJSONObject("android-universal");
         if (!manifest.getString("version").equals(offer.version) || manifest.getLong("versionCode") != offer.versionCode
@@ -331,6 +384,9 @@ public final class UpdateClient {
 
     /** Authorization is set only on the initial repository API connection. */
     private byte[] request(String initial, String token, long limit, long expectedSize, File target, boolean allowRedirect) throws Exception {
+        return request(initial,token,limit,expectedSize,target,allowRedirect,null);
+    }
+    private byte[] request(String initial, String token, long limit, long expectedSize, File target, boolean allowRedirect,java.util.function.LongConsumer progress) throws Exception {
         if (!isApiRequest(initial)) throw failure("The updater refused an untrusted API URL.");
         String current = initial;
         Set<String> visited = new HashSet<>();
@@ -367,6 +423,7 @@ public final class UpdateClient {
                     while ((read = input.read(buffer)) != -1) {
                         if (Thread.currentThread().isInterrupted() || android.os.SystemClock.elapsedRealtime() > deadline) throw failure("The update download was cancelled or timed out.");
                         count += read;
+                        if(progress!=null)progress.accept(count);
                         if (count > limit || expectedSize >= 0 && count > expectedSize) throw failure("The update response exceeds its signed size.");
                         if (output == null) memory.write(buffer, 0, read); else output.write(buffer, 0, read);
                     }

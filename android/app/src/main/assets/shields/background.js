@@ -83,7 +83,7 @@ function snapshot(tabId) {
 
 function pageSnapshot(page) {
   return {
-    ready, rules, updatedAt, host: hostOf(page?.url),
+    ready, rules, updatedAt, host: hostOf(page?.url), documentId: page?.documentId || '',
     blocked: page?.blocked || 0, filters: page?.filters || 0,
     telemetry: page?.telemetry || 0, strict: page?.strict || 0,
     hosts: page ? [...page.hosts] : [],

@@ -1,6 +1,6 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. https://mozilla.org/MPL/2.0/ */
-import { applyAppearance, customHomePalette } from './appearance.sys.mjs';
+import { applyAppearance, customHomePalette, homeGradient } from './appearance.sys.mjs';
 
 const HOME_URI = 'resource://cyphra-home/newtab.xhtml';
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -127,6 +127,10 @@ export class CyphraHomeChild extends JSWindowActorChild {
       root.style.removeProperty('--cy-home-color');
       root.style.removeProperty('--cy-home-ink');
     }
+    const gradient = homeGradient(state.appearance?.homeGradient);
+    root.toggleAttribute('cyphra-home-gradient', !!gradient);
+    if (gradient) root.style.setProperty('--cy-home-gradient', gradient.css);
+    else root.style.removeProperty('--cy-home-gradient');
     root.setAttribute('cyphra-home-align', state.appearance?.homeAlignment || 'center');
     root.setAttribute('cyphra-home-text', state.appearance?.homeTextSize || 'standard');
     document.querySelector('.brand').hidden = state.appearance?.showBrand === false;

@@ -53,7 +53,8 @@ final class AppearancePanel {
         body.addView(preview());
         section(body,"Look and feel");
         choice(body,"Theme",themeLabel(appearance.theme),"theme",new String[]{"graphite","black","light","system"},new String[]{"Graphite","Black","Light","System"},appearance.theme);
-        choice(body,"Accent",capitalize(appearance.accent),"accent",new String[]{"neutral","blue","teal","amber"},new String[]{"Neutral","Blue","Teal","Amber"},appearance.accent);
+        choice(body,"Accent",capitalize(appearance.accent),"accent",new String[]{"system","neutral","blue","teal","amber"},new String[]{"System","Neutral","Blue","Teal","Amber"},appearance.accent);
+        choice(body,"Address bar","top".equals(appearance.addressPosition)?"Top":"Bottom","address-position",new String[]{"top","bottom"},new String[]{"Top","Bottom"},appearance.addressPosition);
         choice(body,"Spacing",appearance.compact()?"Compact":"Comfortable","density",new String[]{"compact","comfortable"},new String[]{"Compact","Comfortable"},appearance.density);
         choice(body,"Text size",appearance.scaleChoice+"%","text-scale",new String[]{"90","100","110","125"},new String[]{"90%","100%","110%","125%"},appearance.scaleChoice);
         TextView sizeNote=text("Android's font size also applies. These controls style Cyphra's interface.",12,appearance.muted);sizeNote.setPadding(0,dp(10),0,0);body.addView(sizeNote);
@@ -65,40 +66,69 @@ final class AppearancePanel {
         TextView navigationNote=text("Forward and Reload also stay in the menu.",12,appearance.muted);navigationNote.setPadding(0,dp(10),0,0);body.addView(navigationNote);
 
         section(body,"Home");
+        for(HomeStyle option:HomeStyle.values()){
+            int selected=option.index(store);
+            choice(body,option.title,option.labels[selected],option.key,option.ids,option.labels,option.ids[selected]);
+        }
         toggle(body,"Bookmarks on Home","home-bookmarks",appearance.bookmarks);
         choice(body,"Bookmark layout","grid".equals(appearance.homeLayout)?"Grid":"List","home-layout",new String[]{"list","grid"},new String[]{"List","Grid"},appearance.homeLayout);
         choice(body,"Bookmark limit",appearance.bookmarkCountChoice+" bookmarks","home-bookmark-count",new String[]{"4","8","12"},new String[]{"4 bookmarks","8 bookmarks","12 bookmarks"},appearance.bookmarkCountChoice);
+        toggle(body,"Show date","home-date",store.booleanPref(Appearance.PREFIX+"home-date",true));
         toggle(body,"Quick actions","home-quick-actions",appearance.quickActions);
         choice(body,"Home alignment","center".equals(appearance.homeAlignment)?"Centered":"Left","home-alignment",new String[]{"start","center"},new String[]{"Left","Centered"},appearance.homeAlignment);
         if(!BuildConfig.HOME)toggle(body,"Security reading","home-reading",appearance.reading);
         section(body,activity.getString(R.string.widget_settings));
-        toggle(body,activity.getString(R.string.widget_ads),"widget-ads",store.booleanPref(Appearance.PREFIX+"widget-ads",true));
+        toggle(body,activity.getString(R.string.widget_ads),"widget-ads",HomeStudio.visible(store,"shields"));
         toggle(body,activity.getString(R.string.widget_news),"widget-news",store.booleanPref(Appearance.PREFIX+"widget-news",false));
-        String mail=store.stringPref(Appearance.PREFIX+"widget-mail","off");
         String off=activity.getString(R.string.widget_off);
-        choice(body,activity.getString(R.string.widget_mail),"off".equals(mail)?off:mail,"widget-mail",
-            new String[]{"off","Gmail","Outlook","Proton Mail"},new String[]{off,"Gmail","Outlook","Proton Mail"},mail);
-        String city=store.stringPref(Appearance.PREFIX+"widget-city","");
-        value(body,activity.getString(R.string.widget_weather),city.isEmpty()?off:city,()->{
-            android.widget.EditText input=new android.widget.EditText(appearance.dialogContext(activity));
-            input.setSingleLine(true);input.setHint(R.string.widget_city);input.setText(city);
-            new NativeDialogs.Builder(activity,appearance).setTitle(R.string.widget_weather)
-                .setMessage(R.string.widget_city_hint).setView(input)
-                .setPositiveButton(R.string.local_save,(d,w)->{
-                    String next=input.getText().toString().trim();
-                    if(next.isEmpty()||validCity(next))change(()->store.setStringPref(Appearance.PREFIX+"widget-city",next));
-                    else Toast.makeText(activity,R.string.widget_city_hint,Toast.LENGTH_LONG).show();
+        String feed=store.stringPref(HomeWidgetData.FEED,"");
+        value(body,activity.getString(R.string.widget_feed),HomeWidgetData.feedUri(feed)==null?off:HomeWidgetData.feedUri(feed).getHost(),()->{
+            String[] sources={"FreeMalta · Malta","FreeMalta · World","Enter my own feed","Off"};
+            new NativeDialogs.Builder(activity,appearance).setTitle(R.string.widget_feed).setItems(sources,(d,w)->{
+                if(w==0)saveFeed("https://freemalta.com/news/rss/malta.xml");
+                else if(w==1)saveFeed("https://freemalta.com/news/rss/world.xml");
+                else if(w==3)saveFeed("");
+                else widgetInput(R.string.widget_feed,R.string.widget_feed_help,feed,next->{
+                    if(!next.isEmpty()&&HomeWidgetData.feedUri(next)==null)return false;
+                    saveFeed(next);return true;
+                });
+            }).setNegativeButton(R.string.local_cancel,null).show();
+        });
+        value(body,"WeatherAPI key · optional",WeatherCredential.configured(store)?"Saved on this device":"Not configured",()->{
+            android.widget.EditText key=new android.widget.EditText(appearance.dialogContext(activity));
+            key.setHint("Paste your WeatherAPI key");key.setSingleLine(true);key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            if(Build.VERSION.SDK_INT>=26)key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            new NativeDialogs.Builder(activity,appearance).setTitle("WeatherAPI key")
+                .setMessage("Use your own WeatherAPI.com key. It is encrypted on this device and sent only to WeatherAPI. Leave blank to remove it. Enter a city separately.")
+                .setView(key).setPositiveButton(R.string.local_save,(d,w)->{
+                    String value=key.getText().toString().trim();key.setText("");
+                    try{WeatherCredential.save(store,value);change(()->store.setStringPref("widget-cache-weather",""));}
+                    catch(Exception ignored){Toast.makeText(activity,"Could not save the weather key.",Toast.LENGTH_LONG).show();}
                 }).setNegativeButton(R.string.local_cancel,null).show();
         });
-        TextView homeNote=text("Home uses local bookmarks and links. Nothing loads in the background.",12,appearance.muted);homeNote.setPadding(0,dp(10),0,dp(24));body.addView(homeNote);
-        TextView reset=text("Reset appearance",14,appearance.accentColor);reset.setFocusable(true);reset.setMinimumHeight(dp(48));reset.setGravity(Gravity.CENTER_VERTICAL);reset.setBackground(appearance.ripple());reset.setOnClickListener(v->new NativeDialogs.Builder(activity,appearance).setTitle(BuildConfig.HOME?"Reset appearance?":"Reset "+store.mode()+" appearance?").setMessage("Restore the default theme, toolbar and Home layout. Browser data and protections are kept.").setPositiveButton("Reset",(d,w)->change(()->Appearance.reset(store))).setNegativeButton("Cancel",null).show());body.addView(reset);
+        String provider=store.stringPref(HomeWidgetData.PROVIDER,"");
+        value(body,activity.getString(R.string.widget_provider),provider.isEmpty()?off:provider,()->widgetInput(
+            R.string.widget_provider,R.string.widget_provider_help,provider,next->{
+                String safe=HomeWidgetData.provider(next);if(!next.isEmpty()&&safe.isEmpty())return false;
+                change(()->{store.setStringPref(HomeWidgetData.PROVIDER,safe);store.setStringPref("widget-cache-weather","");});
+                return true;
+            }));
+        String city=store.stringPref(Appearance.PREFIX+"widget-city","");
+        value(body,activity.getString(R.string.widget_weather),city.isEmpty()?off:city,()->widgetInput(
+            R.string.widget_weather,R.string.widget_city_hint,city,next->{
+                if(!next.isEmpty()&&!validCity(next))return false;
+                change(()->{store.setStringPref(Appearance.PREFIX+"widget-city",next);store.setStringPref("widget-cache-weather","");});
+                return true;
+            }));
+        TextView homeNote=text(activity.getString(R.string.widget_privacy),12,appearance.muted);homeNote.setPadding(0,dp(10),0,dp(24));body.addView(homeNote);
+        TextView reset=text("Reset appearance",14,appearance.accentColor);reset.setFocusable(true);reset.setMinimumHeight(dp(48));reset.setGravity(Gravity.CENTER_VERTICAL);reset.setBackground(appearance.ripple());reset.setOnClickListener(v->new NativeDialogs.Builder(activity,appearance).setTitle(BuildConfig.HOME?"Reset appearance?":"Reset "+store.mode()+" appearance?").setMessage("Restore the default theme, toolbar and Home layout. Browser data and protections are kept.").setPositiveButton("Reset",(d,w)->change(()->{Appearance.reset(store);store.setStringPref(HomeWidgetData.FEED,"");store.setStringPref(HomeWidgetData.PROVIDER,"");store.setStringPref("widget-cache-news","");store.setStringPref("widget-cache-weather","");})).setNegativeButton("Cancel",null).show());body.addView(reset);
         dialog.setContentView(root);Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new ColorDrawable(appearance.background));if(dialog.isShowing())window.setLayout(-1,-1);window.getDecorView().requestApplyInsets();}
         final ScrollView target=scroll;target.post(()->target.scrollTo(0,position));
     }
 
     private View preview(){
         LinearLayout sample=column();sample.setPadding(dp(14),dp(12),dp(14),dp(8));sample.setBackground(appearance.surface(activity,appearance.panel,14));
-        TextView label=text("Preview",11,appearance.muted);label.setPadding(0,0,0,dp(12));sample.addView(label);
+        TextView label=text("Toolbar",11,appearance.muted);label.setPadding(0,0,0,dp(12));sample.addView(label);
         LinearLayout identity=new LinearLayout(activity);identity.setGravity(Gravity.CENTER_VERTICAL|("center".equals(appearance.homeAlignment)?Gravity.CENTER_HORIZONTAL:Gravity.START));ImageView logo=new ImageView(activity);logo.setImageResource(R.drawable.ic_logo);logo.setImageTintList(android.content.res.ColorStateList.valueOf(appearance.text));identity.addView(logo,new LinearLayout.LayoutParams(dp(27),dp(27)));
         TextView name=text(BuildConfig.HOME?"Cyphra Home":"Cyphra",22,appearance.text);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(dp(10),0,0,0);identity.addView(name);sample.addView(identity);
         TextView search=text("Search the web",14,appearance.muted);search.setPadding(dp(12),0,dp(12),0);search.setGravity(Gravity.CENTER_VERTICAL);search.setBackground(appearance.surface(activity,appearance.background,16));search.setMinimumHeight(dp(appearance.compact()?50:54));LinearLayout.LayoutParams searchLayout=new LinearLayout.LayoutParams(-1,-2);searchLayout.topMargin=dp(16);searchLayout.bottomMargin=dp(8);sample.addView(search,searchLayout);
@@ -107,9 +137,21 @@ final class AppearancePanel {
         if(BuildConfig.HOME)previewIcon(toolbar,"bookmark",appearance.text);
         else{TextView mode=text(capitalize(store.mode()),11,appearance.text);mode.setGravity(Gravity.CENTER);toolbar.addView(mode,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1.5f));}
         previewIcon(toolbar,"tabs",appearance.text);previewIcon(toolbar,"menu",appearance.text);sample.addView(toolbar);
-        sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);sample.setContentDescription("Preview of the selected Cyphra appearance");return sample;
+        sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);sample.setContentDescription("Selected toolbar style");return sample;
     }
     private void previewIcon(LinearLayout toolbar,String icon,int color){ImageView image=new ImageView(activity);image.setImageDrawable(new IconDrawable(icon,color));image.setPadding(dp(12),dp(12),dp(12),dp(12));toolbar.addView(image,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));}
+    private void saveFeed(String url){
+        change(()->{store.setStringPref(HomeWidgetData.FEED,url);store.setStringPref("widget-cache-news","");
+            store.setBooleanPref(Appearance.PREFIX+"widget-news",!url.isEmpty());});
+    }
+    private void widgetInput(int label,int help,String saved,java.util.function.Predicate<String> accept){
+        android.widget.EditText input=new android.widget.EditText(appearance.dialogContext(activity));
+        input.setSingleLine(true);input.setText(saved);
+        new NativeDialogs.Builder(activity,appearance).setTitle(label).setMessage(help).setView(input)
+            .setPositiveButton(R.string.local_save,(d,w)->{
+                if(!accept.test(input.getText().toString().trim()))Toast.makeText(activity,help,Toast.LENGTH_LONG).show();
+            }).setNegativeButton(R.string.local_cancel,null).show();
+    }
     static boolean validCity(String city){return city.matches("[\\p{L}][\\p{L}\\p{M} ,'-]{1,59}");}
     private void choice(LinearLayout body,String title,String current,String key,String[] ids,String[] labels,String selected){value(body,title,current,()->new NativeDialogs.Builder(activity,appearance).setTitle(title).setSingleChoiceItems(labels,Arrays.asList(ids).indexOf(selected),(d,index)->{d.dismiss();change(()->store.setStringPref(Appearance.PREFIX+key,ids[index]));}).setNegativeButton("Cancel",null).show());}
     private void toggle(LinearLayout body,String title,String key,boolean checked){

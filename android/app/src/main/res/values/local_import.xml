@@ -10,5 +10,5 @@
     <string name="import_review">Review import</string>
     <string name="import_confirm">Import</string>
     <string name="import_done">Import complete</string>
-    <string name="preview_updates">Stable updates are disabled for this preview.</string>
+    <string name="preview_updates">Download updates from GitHub</string>
 </resources>

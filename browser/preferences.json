@@ -116,6 +116,7 @@
     "cyphra.home.layout": "balanced",
     "cyphra.home.backdrop": "plain",
     "cyphra.home.backgroundColor": "",
+    "cyphra.home.gradient": "",
     "cyphra.home.alignment": "center",
     "cyphra.home.textSize": "standard",
     "cyphra.home.showBrand": true,

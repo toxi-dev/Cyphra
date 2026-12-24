@@ -1,6 +1,6 @@
 # Cyphra for Android
 
-The Android application uses native Java chrome and pinned Mozilla GeckoView **160.0.20261104181552** (Gecko 160.0), with a Cyphra source-module overlay for app URI navigation. Cyphra leaves the official native libraries and Java bridge unmodified. See [the engine provenance](../docs/android-engine-160-provenance.json) and [engine-patches/README.md](engine-patches/README.md) for exact source edits, hashes, compiled-cache upgrade handling and required release checks. It contains no Chromium, Electron or Android WebView runtime. Android version **0.1.2** is independent of the desktop version.
+The Android application uses native Java chrome and pinned Mozilla GeckoView **160.0.20261104181552** (Gecko 160.0), with a Cyphra source-module overlay for app URI navigation. Cyphra leaves the official native libraries and Java bridge unmodified. See [the engine provenance](../docs/android-engine-160-provenance.json) and [engine-patches/README.md](engine-patches/README.md) for exact source edits, hashes, compiled-cache upgrade handling and required release checks. It contains no Chromium, Electron or Android WebView runtime. Android release target **0.7.8 (build 10)** uses versionCode 10.
 
 This engine incorporates [10 November Android160 release/security fixes](https://www.firefox.com/en-US/firefox/android/160.0/releasenotes/) and inherits Mozilla's [20 October Firefox 158.0.1 fixes](https://www.mozilla.org/en-US/security/advisories/mfsa2026-111/) and [21 October Android 158.0.2 certificate-revocation fix](https://www.mozilla.org/en-US/security/advisories/mfsa2026-116/). Cyphra suppresses Remote Settings polling and rejects its network transport before request construction, while preserving the packaged OneCRL startup data. The older attachment and Home diagnostics do not qualify this new engine; exact signed APK checks and real upgrades from the published Gecko 157 profiles remain required.
 
@@ -12,6 +12,41 @@ Three APK editions can be installed together. Home is the everyday browser; Publ
 | Public | `org.cyphra.browser.public` | Personal | System DNS |
 
 Android 10/API 29 or later is required. The universal APK contains arm64-v8a, armeabi-v7a and x86_64 native libraries. Device compatibility still depends on the engine and Android vendor.
+
+## Setup and signed extensions
+
+On a clean ordinary launch, setup opens after the engine is ready. Style changes
+apply immediately. Local transfer accepts bookmark HTML or JSON and Cyphra
+appearance JSON. Android password import is unsupported. Skip preserves choices.
+Existing profiles can reopen the wizard from Settings → Run setup again.
+
+Settings → Extensions shows Dark Reader, ClearURLs and SponsorBlock. Browsing
+the catalog reads local state. Selecting Install contacts Mozilla for that add-on
+and downloads its current Android release. The app rejects redirects, files over
+32 MiB and mismatches against the size or SHA-256 in Mozilla's release metadata.
+This checks transfer integrity. Gecko separately verifies the signed local XPI.
+The permission dialog requires the expected ID, version and accepted signature
+state. Review sites, permissions and requested data before confirming. The
+installation grants neither private browsing nor optional technical data sharing.
+
+ClearURLs has broad site, browsing and download access. SponsorBlock contacts
+its third-party service for YouTube lookups. Disable or remove an installed
+extension in the same profile. The bundled blocker is managed separately.
+
+### Build 10 qualification checklist
+
+These are pending native checks. Use disposable profiles in all three editions.
+
+1. Check fresh launch, Skip, restart and Settings rerun. Upgrade a populated
+   test profile and verify ordinary tabs and bookmarks survive without auto-setup.
+2. Browse all three entries offline. Verify no catalog requests before Install.
+   Cancel a download, leave during verification and dismiss the permission dialog
+   separately. Each should leave no new extension or staging file in app cache.
+3. Run the synthetic AMO release checks in ServicesSecurityTest. Short, extra,
+   altered and canceled streams must fail before any Gecko install call.
+4. Approve an extension, verify the cache XPI disappears after completion, and
+   restart. Check the installed version, ordinary-page effect, private isolation,
+   disable, enable and removal. Verify Shields remains active throughout.
 
 ## Profiles and browsing
 
@@ -76,3 +111,39 @@ Source compilation and unit tests do not establish native behavior or physical-d
 Home also requires its own fresh `native_navigation_safety_smoke.py` run against the sealed installed APK: three independently created Personal documents, overlapping attachment Cancel/Save actions and same-process native Back, Home and address recovery. Its `native_lifecycle_qualification.py` run requires all three Personal scenarios, including retained ordinary/private live documents, cold recreation and actual early Gecko exit. Public and Byte Team still require all six lifecycle cases in both modes. See [the navigation safety protocol](tests/NAVIGATION-SAFETY.md) for the strict clock model, native new-tab recognition and cleanup boundaries.
 
 After publishing the first Home release, run its matching signed test APK with `-e publishedCurrentHome true` and `ServicesSecurityTest`. This makes a genuine anonymous GitHub check from the installed current Home version, verifies the pinned manifest, exact version/code/package and installed APK hash/size, and returns `githubCurrentHome` with scope `home-current-published-check`. It downloads no APK and opens no installer. It does not replace the existing Public older-client full-download/update test or claim a historical Home upgrade.
+
+### Home widgets
+
+Home uses the address bar as its only search field. The Ads blocked card counts
+validated on-device Shields cancellations observed in ordinary tabs for the
+current profile. Duplicate snapshots do not raise the total; Gecko’s separate
+native block events are not added. The total starts at zero and survives a
+normal app restart. Private tabs are excluded. Reset counter and Clear browsing
+data both reset the total without turning Shields off.
+
+Headlines are off by default. Choose a publisher in Appearance → Home widgets →
+Headline feed, or enter a public HTTPS RSS/Atom URL without embedded credentials
+or query parameters. Cards display plain text, the publisher/destination, and a
+date when supplied. No remote content is loaded in a private tab.
+
+Weather is optional and needs a compatible licensed or self-hosted service.
+In Appearance → Home widgets, set Weather provider · advanced to the service’s
+HTTPS origin (geocoding at /v1/search, forecast at /v1/forecast), then enter the
+city manually, optionally as City, Country. Nothing uses Android location or
+attempts IP geolocation. No commercial app request is routed to Open-Meteo’s
+non-commercial hosted service. Providers will see requests and normal IP
+metadata. Weather credits Open-Meteo and GeoNames (CC BY 4.0).
+
+### Home Studio
+
+Open **Personalize this page** for Balanced, Focused, and Dashboard layouts.
+Sections can be moved or hidden; quick links can be added, edited, moved or
+removed. The editor keeps user links local to this profile and never fetches
+their sites until selected.
+
+For global weather, enter an optional WeatherAPI.com key in Appearance → Home
+widgets and choose a city manually. The app encrypts the key with Android
+Keystore and sends it only to WeatherAPI.com. It is not imported or synced.
+Cyphra never requests or infers device location. Existing Open-Meteo-compatible
+self-hosted endpoints are still available under Advanced. Check the provider's
+own plan and privacy terms. No provider is selected in a clean install.

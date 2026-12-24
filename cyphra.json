@@ -1,7 +1,7 @@
 {
   "name": "Cyphra",
   "team": "",
-  "version": "0.8.3",
+  "version": "0.8.5",
   "engine": "Gecko",
   "upstream": "LibreWolf 158.0.1-2",
   "edition": "public",

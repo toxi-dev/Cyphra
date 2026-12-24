@@ -56,6 +56,8 @@ public final class Engine {
     private final WeakHashMap<GeckoSession,String> documentIds=new WeakHashMap<>();
     private final HashMap<Integer,WeakReference<GeckoSession>> tabSessions=new HashMap<>();
     private final Set<String> exceptions=new HashSet<>();
+    private final WeakHashMap<GeckoSession,HomeBlockCounter> homeOrdinary=new WeakHashMap<>();
+    private static final String HOME_BLOCKS="home.shields.blocked.v1";
     private Listener listener;
     private WebExtension extension;
     private WebExtension.Port port;
@@ -179,6 +181,9 @@ public final class Engine {
     public void clearListener(Listener previous){if(listener==previous)listener=null;}
     public boolean isReady(){return ready&&!failed;}
     public boolean workMode(){return work;}
+    public boolean homeProtectionFailed(){return failed;}
+    public long homeBlocks(){return preferences.getLong(HOME_BLOCKS,0L);}
+    public void resetHomeBlocks(){preferences.edit().putLong(HOME_BLOCKS,0L).apply();}
     public File profileDirectory(){return profile;}
     public File configurationFile(){return config;}
 
@@ -210,6 +215,7 @@ public final class Engine {
             .usePrivateMode(privateTab).useTrackingProtection(true)
             .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE).build());
         pageUrls.put(session,"");statistics.put(session,empty());
+        if(!privateTab)homeOrdinary.put(session,new HomeBlockCounter());
         session.setContentBlockingDelegate(new ContentBlocking.Delegate(){
             @Override public void onContentBlocked(GeckoSession s,ContentBlocking.BlockEvent event){
                 Stats old=snapshot(s);LinkedHashSet<String> hosts=new LinkedHashSet<>(old.hosts);
@@ -399,6 +405,12 @@ public final class Engine {
         if(list!=null)for(int i=0;i<Math.min(32,list.length());i++){String host=normalizeHost(list.optString(i));if(validHost(host))hosts.add(host);}
         Stats old=snapshot(session);hosts.addAll(old.hosts);
         Stats next=new Stats(blocked,filters,telemetry,strict,old.nativeBlocked,rules,isReady(),updatedAt, new ArrayList<>(hosts),!reported.isEmpty()&&reported.equals(expected)&&data.opt("blocked") instanceof Number);
+        HomeBlockCounter home=homeOrdinary.get(session);
+        String document=data.optString("documentId");
+        if(home!=null&&next.measured&&document.equals(documentIds.get(session))){
+            int extra=home.accept(document,blocked);
+            if(extra>0)preferences.edit().putLong(HOME_BLOCKS,Math.min(Long.MAX_VALUE-extra,homeBlocks())+extra).apply();
+        }
         statistics.put(session,next);emitStats(session,next);
     }
     private void traceDocument(String event,GeckoSession session,boolean generationChanged){

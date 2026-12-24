@@ -148,7 +148,10 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
       async fetch(query, visit) { folders.forEach(visit); },
       async insert(item) { folders.push(item); events.push(item.parentGuid + ':' + item.title); },
     } } },
-    'AddonManager.sys.mjs': { AddonManager: { isInstallEnabled: type => type === 'application/x-xpinstall' } },
+    'AddonManager.sys.mjs': { AddonManager: { isInstallEnabled: type => type === 'application/x-xpinstall',
+      SIGNEDSTATE_SIGNED: 2, SIGNEDSTATE_PRIVILEGED: 3,
+      getAddonByID: async id => { assert.equal(id, '{446900e4-71c2-419f-a6a7-df9c091e268b}'); return win.testBitwardenAddon || null; },
+    } },
     'MigrationUtils.sys.mjs': { MigrationUtils: { showMigrationWizard: owner => {
       assert.equal(owner, win);
       events.push('wizard');
@@ -204,6 +207,50 @@ test(EDITION.id + ' — local starters and add-on discovery require separate cli
   prefs.set('xpinstall.signatures.required', true);
   await click('cyphra-browse-extensions');
   assert.deepEqual(events.slice(2), [['https://addons.mozilla.org/firefox/extensions/', 'tab']]);
+});
+
+test(EDITION.id + ' — Bitwarden is optional and uses signed Mozilla native install', async t => {
+  const prefs = new Map([['xpinstall.signatures.required', true]]);
+  const { win, get, events, selectedBrowser } = desktop(t, prefs);
+  const baseline = new Map(prefs);
+  win.openTrustedLinkIn = (url, where) => events.push([url,where]);
+  get('cyphra-settings-toolbar').fire('command');
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const click = async id => { get(id).fire('click'); await flush(); };
+  await flush();
+  assert.equal(events.length, 0);
+  assert.deepEqual(prefs, baseline);
+  assert.equal(get('cyphra-bitwarden-status').textContent, 'Not installed · optional');
+  const panel = get('cyphra-settings-panel');
+  win.testBitwardenAddon = { id: '{446900e4-71c2-419f-a6a7-df9c091e268b}', type: 'extension', signedState: 2, isActive: true };
+  panel.fire('popupshown'); await flush();
+  assert.equal(get('cyphra-bitwarden-status').textContent, 'Installed · enabled');
+  win.testBitwardenAddon.isActive = false;
+  panel.fire('popupshown'); await flush();
+  assert.equal(get('cyphra-bitwarden-status').textContent, 'Installed · disabled');
+  win.testBitwardenAddon.signedState = 0;
+  panel.fire('popupshown'); await flush();
+  assert.match(get('cyphra-bitwarden-status').textContent, /could not be verified/);
+  win.testBitwardenAddon = null;
+  panel.fire('popupshown'); await flush();
+  assert.equal(get('cyphra-bitwarden-status').textContent, 'Not installed · optional');
+  selectedBrowser.browsingContext.originAttributes.privateBrowsingId = 1;
+  for (const id of ['cyphra-bitwarden-install','cyphra-bitwarden-manage','cyphra-bitwarden-password-settings']) await click(id);
+  assert.equal(events.length,0);
+  selectedBrowser.browsingContext.originAttributes.privateBrowsingId = 0;
+  get('cyphra-settings-toolbar').fire('command');
+  prefs.set('xpinstall.signatures.required', false);
+  await click('cyphra-bitwarden-install');
+  assert.equal(events.length,0);
+  prefs.set('xpinstall.signatures.required',true);
+  await click('cyphra-bitwarden-install');
+  assert.deepEqual(events,[['https://addons.mozilla.org/firefox/addon/bitwarden-password-manager/','tab']]);
+  get('cyphra-settings-toolbar').fire('command');
+  await click('cyphra-bitwarden-manage');
+  get('cyphra-settings-toolbar').fire('command');
+  await click('cyphra-bitwarden-password-settings');
+  assert.deepEqual(events.slice(1),[['about:addons','tab'],['about:preferences#privacy','tab']]);
+  assert.deepEqual(prefs,baseline);
 });
 
 test(EDITION.id + ' — unavailable migration is omitted', t => {
@@ -1062,4 +1109,42 @@ test(EDITION.id + ' — inactive setup abandons recovery on input, competing foc
     }
     assert.equal(timers.size, 0, reason);
   }
+});
+
+test(EDITION.id + '   Home Studio previews locally, applies, cancels and resets only background', async t => {
+  const { win, get, doc, prefs } = desktop(t, new Map([
+    ['cyphra.home.backgroundColor', '#aa00ff'], ['cyphra.home.spacing', 'airy'],
+  ]));
+  const open = () => win.CyphraSettings.open(get('cyphra-settings-toolbar'), 'home');
+  const studio = doc.querySelector('.cyphra-home-studio');
+  const preview = doc.querySelector('.cyphra-studio-preview');
+  const mode = get('cyphra-studio-mode');
+  const press = async label => {
+    const button = studio.all().find(n => n.tag === 'button' && n.textContent === label);
+    assert.ok(button, label);
+    button.fire('click');
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  open();
+  assert.equal(mode.value, 'solid');
+  assert.equal(preview.style.background, '#aa00ff');
+  await press('Coast');
+  assert.match(preview.style.background, /^linear-gradient/);
+  assert.equal(prefs.get('cyphra.home.gradient'), undefined);
+  await press('Cancel');
+  assert.equal(preview.style.background, '#aa00ff');
+  await press('Sunset');
+  await press('Apply');
+  assert.equal(prefs.get('cyphra.home.gradient'), '#813d76,#ffab65,135,100');
+  await press('Midnight');
+  get('cyphra-settings-panel').hidePopup();
+  open();
+  assert.match(preview.style.background, /#813d76/);
+  await press('Reset background');
+  assert.equal(mode.value, 'theme');
+  assert.notEqual(prefs.get('cyphra.home.gradient'), '');
+  await press('Apply');
+  assert.equal(prefs.get('cyphra.home.gradient'), '');
+  assert.equal(prefs.get('cyphra.home.backgroundColor'), '');
+  assert.equal(prefs.get('cyphra.home.spacing'), 'airy');
 });

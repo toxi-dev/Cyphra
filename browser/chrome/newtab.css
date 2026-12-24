@@ -322,3 +322,127 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.015em; }
 :root[cyphra-home-align="start"] .home-quick-actions { justify-content: flex-start; }
 :root[cyphra-home-text="large"] { font-size: 16px; }
 :root[cyphra-home-text="large"] :is(.pin-name, .pin-host, .profile-context, .quiet-action, .section-heading h2, .home-widgets h2, .home-widgets span) { font-size: 1rem; }
+
+@media (forced-colors: none) {
+  :root[cyphra-home-gradient] body { min-height: 100vh; background: var(--cy-home-gradient) fixed !important; }
+  :root[cyphra-home-gradient] :is(.topbar, .focus, .home-grid) {
+    background: var(--cy-bg); border-radius: 16px; padding: 14px;
+  }
+  :root[cyphra-home-gradient] :is(.topbar, .focus, .home-grid) :is(.brand, .brand-edition, .profile-context, h2, .quiet-action, .icon-action) { color: var(--cy-text); }
+  :root[cyphra-home-gradient] :is(button, input, a):focus-visible { outline-color: var(--cy-text) !important; }
+}
+
+/* Next Home polish: locally rendered surfaces, no imagery or network.
+   The same surface tokens stay readable over every Home Studio backdrop. */
+.home-shell {
+  --home-radius: 20px;
+  --home-gap: clamp(12px, 2.2vw, 22px);
+}
+.topbar-actions {
+  width: 100%; gap: 8px 12px;
+  margin-bottom: clamp(24px, 5vh, 58px);
+}
+.brand strong { font-size: clamp(30px, 4vw, 40px); font-weight: 650; }
+.brand { gap: 13px; }
+#cyphra-home-customize {
+  padding: 8px 12px; min-height: max(36px,var(--target));
+  border-radius: 999px;
+  background: var(--cy-surface); color: var(--cy-text);
+}
+#cyphra-home-customize:hover { background: var(--cy-hover); }
+.focus { margin-top: 21px; }
+.search {
+  min-height: max(56px, var(--target) + 17px);
+  border-radius: var(--home-radius);
+  box-shadow: 0 3px 14px rgb(0 0 0 / .08);
+}
+.search-submit {
+  border-radius: 14px;
+  color: var(--cy-text); background: var(--cy-overlay);
+}
+.home-quick-actions { gap: 8px; }
+.home-quick-actions button {
+  min-height: max(36px,var(--target)); padding: 7px 12px;
+  border-radius: 11px;
+}
+.home-grid { gap: var(--home-gap); align-items: start; }
+.home-section {
+  background: var(--cy-surface);
+  color: var(--cy-text);
+  border: 1px solid var(--cy-line);
+  border-radius: var(--home-radius);
+  padding: clamp(12px, 2.2vw, 20px);
+}
+.section-heading {
+  border: 0; gap: 4px 8px; margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+.section-heading h2 {
+  font-size: 15px; font-weight: 650; letter-spacing: -.025em;
+}
+.section-heading h2::before { content: none; }
+.pin-search { margin-block: 4px 12px; }
+.pin-search input { border-radius: 11px; background: var(--cy-inset); }
+.pins a {
+  min-height: max(50px,var(--target));
+  background: var(--cy-inset); border-radius: 12px;
+  border-color: var(--cy-line);
+}
+.pins a:hover { border-color: var(--cy-muted); background: var(--cy-overlay); }
+.pin-mark { background: var(--cy-overlay); color: var(--cy-accent); }
+.home-widgets { gap: 10px; align-items: stretch; }
+.home-widgets section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start; gap: 5px;
+  padding: 16px;
+  border-radius: var(--home-radius);
+}
+.home-widgets h2 { font-size: 13px; color: var(--cy-subtle); }
+.home-widgets strong {
+  font: 650 clamp(20px, 2.4vw, 26px)/1.2 system-ui,sans-serif;
+  letter-spacing: -.035em; overflow-wrap: anywhere;
+}
+.home-widgets span { overflow-wrap: anywhere; }
+.home-widgets button { margin: 8px 0 0; justify-self: start; border-radius: 10px; }
+:root[cyphra-spacing="compact"] .home-section { padding: 10px; }
+:root[cyphra-spacing="compact"] .home-widgets section { padding: 10px; }
+:root[cyphra-spacing="airy"] .home-section { padding: 24px; }
+@media (forced-colors: none) {
+  :root[cyphra-custom-color][cyphra-home-text] .home-grid,
+  :root[cyphra-home-gradient] .home-grid {
+    background: transparent; padding: 0;
+  }
+  :root[cyphra-custom-color] .home-grid .section-heading :is(h2, .quiet-action, .icon-action),
+  :root[cyphra-home-gradient] .home-grid .section-heading :is(h2, .quiet-action, .icon-action) {
+    color: var(--cy-text);
+  }
+  :root[cyphra-custom-color] .topbar #cyphra-home-customize { color: var(--cy-text); }
+  /* A custom gradient can contain both light and dark colours; use the
+     existing opaque heading surface and retain the whole background itself. */
+  :root[cyphra-home-gradient] .topbar-actions { margin-bottom: clamp(10px,2vh,20px); }
+  :root[cyphra-home-gradient] .focus { padding: 0; background: transparent; }
+}
+@media (max-width: 800px) {
+  .home-grid { gap: 14px; }
+}
+@media (max-width: 420px) {
+  .topbar-actions { margin-bottom: 22px; }
+  .brand { gap: 8px; }
+  .home-quick-actions { gap: 5px; }
+  .home-quick-actions button { padding: 6px 3px; min-height: 48px; }
+  .home-section { padding: 12px; border-radius: 14px; }
+  .pins, .edition-home .pins, :root[cyphra-pins="tiles"] .pins {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .home-widgets section { padding: 14px; }
+  .search { min-height: 52px; }
+}
+@media (max-height: 580px) {
+  .topbar-actions { margin-bottom: 14px; }
+  .home-grid { margin-top: 22px; }
+}
+@media (forced-colors: active) {
+  .home-section, .home-widgets section, .pins a { border: 1px solid CanvasText; }
+  #cyphra-home-customize { border: 1px solid ButtonText; }
+}

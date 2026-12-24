@@ -28,7 +28,29 @@ public final class ServicesSecurityTest extends Instrumentation {
         JSONArray checks = new JSONArray();
         JSONObject proof = new JSONObject();
         try {
+            // Isolated UI fixtures bypass the service suite's target-profile cleanup.
+            if("true".equals(arguments.getString("homeFixtures"))){
+                HomeStudioTest studio=new HomeStudioTest(getContext());
+                studio.homeChoicesSurviveStoreReopenAndRespectProfiles();
+                studio.layoutRespondsToWindowAndLargeText();
+                studio.appearanceResetClearsAllGradientSettingsWithoutTouchingOtherProfiles();
+                studio.layoutDoesNotReactivateHiddenFeedsOrChangeWork();
+                studio.sectionEditsPersistWithoutOptingIn();
+                studio.orderKeepsOnlyKnownUniqueItems();
+                studio.quickLinksValidateWebAddressAndOwnTitle();
+                studio.providerHappyPathRendersObservationAndThreeDays();
+                studio.providerErrorNeverFakesZeroTemperature();
+                HomeWidgetDataTest widgets=new HomeWidgetDataTest();
+                widgets.weatherIncludesActualForecast();
+                widgets.feedIsTextOnlyAndIgnoresUnsafeLinks();
+                widgets.validatesDestinationsAndRejectsExternalEntities();
+                Bundle result=new Bundle();
+                result.putString("stream","Home fixtures passed");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             nativeCheck("inert Netscape bookmark import", this::testNetscapeImport, checks);
+            nativeCheck("AMO Android release boundaries",this::testAndroidReleases,checks);
             nativeCheck("user-reviewed local import", this::testLocalImport, checks);
             nativeCheck("mode-bound bookmarks, tabs and history", this::testModeBoundBookmarksTabsAndHistory, checks);
             nativeCheck("ordinary tab selection, native home and legacy session compatibility", this::testOrdinaryTabSelectionAndLegacySessionStorage, checks);
@@ -124,10 +146,10 @@ public final class ServicesSecurityTest extends Instrumentation {
         catch (IllegalStateException expected) { assertEquals(message,expected.getMessage()); }
     }
     private interface RunnableChecked { void run() throws Exception; }
-    private static void fail(String message) { throw new AssertionError(message); }
-    private static void assertTrue(boolean value) { if (!value) fail("Expected true."); }
-    private static void assertFalse(boolean value) { if (value) fail("Expected false."); }
-    private static void assertEquals(Object expected, Object actual) {
+    static void fail(String message) { throw new AssertionError(message); }
+    static void assertTrue(boolean value) { if (!value) fail("Expected true."); }
+    static void assertFalse(boolean value) { if (value) fail("Expected false."); }
+    static void assertEquals(Object expected, Object actual) {
         if (!java.util.Objects.equals(expected, actual)) fail("Expected " + expected + ", got " + actual + ".");
     }
 
@@ -140,6 +162,86 @@ public final class ServicesSecurityTest extends Instrumentation {
             fail("Invalid import accepted.");
         } catch(java.io.IOException|IllegalArgumentException|IllegalStateException expected) {}
     }
+    private void testAndroidReleases() throws Exception {
+        String base="https://addons.mozilla.org/firefox/downloads/file/123/";
+        for(AddonCatalog entry:AddonCatalog.values()){
+            JSONObject file=new JSONObject().put("url",base+"fixture-1.0.xpi").put("status","public");
+            String hash="sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            file.put("size",3).put("hash",hash);
+            JSONObject version=new JSONObject().put("file",file).put("version","1.0")
+                .put("compatibility",new JSONObject().put("android",new JSONObject().put("min","120.0")));
+            JSONObject fixture=new JSONObject().put("guid",entry.id).put("type","extension").put("current_version",version);
+            AddonCatalog.Release release=entry.parse(fixture);
+            assertEquals(entry,release.entry);
+            assertEquals("1.0",release.version);
+            testAddonBytes(release);
+            for(Object bad:new Object[]{0,-1,3.5,"3",AddonCatalog.MAX_XPI+1}){
+                file.put("size",bad);
+                rejectRelease(entry,fixture);
+            }
+            file.put("size",3);
+            for(String bad:new String[]{"",hash.substring(1),"sha256:abc",hash+"0",hash.replace('a','z')}){
+                file.put("hash",bad);
+                rejectRelease(entry,fixture);
+            }
+            file.put("hash",hash);
+            for(String bad:new String[]{"http://addons.mozilla.org/firefox/downloads/file/1/a.xpi",
+                    "https://addons.mozilla.org@invalid.example/firefox/downloads/file/1/a.xpi",
+                    base+"a.xpi?next=1",base+"a.xpi#fragment",base+"%2fother.xpi",base+"../a.xpi"}){
+                file.put("url",bad);
+                rejectRelease(entry,fixture);
+            }
+            file.put("url",release.url).put("status","disabled");
+            rejectRelease(entry,fixture);
+            file.put("status","public");
+            fixture.put("guid","other@example.invalid");
+            rejectRelease(entry,fixture);
+            fixture.put("guid",entry.id);
+            version.put("version","");
+            rejectRelease(entry,fixture);
+            version.put("version","1.0").put("compatibility",new JSONObject().put("firefox",new JSONObject()));
+            rejectRelease(entry,fixture);
+        }
+    }
+
+    private void testAddonBytes(AddonCatalog.Release release)throws Exception{
+        File dir=java.nio.file.Files.createTempDirectory(target.getCacheDir().toPath(),"addon-test-").toFile();
+        AddonCatalog.Transfer transfer=new AddonCatalog.Transfer();
+        try{
+            for(String bad:new String[]{"","ab","abcd","abd"}){
+                try{
+                    transfer.stage(release,dir,new java.io.ByteArrayInputStream(bad.getBytes(StandardCharsets.UTF_8)));
+                    fail("Accepted truncated, oversized or altered XPI.");
+                }catch(java.io.IOException expected){}
+                assertEquals(0,dir.list().length);
+            }
+            byte[] data="abc".getBytes(StandardCharsets.UTF_8);
+            transfer.stage(release,dir,new java.io.ByteArrayInputStream(data));
+            File staged=new File(new java.net.URI(transfer.localUri()));
+            assertEquals(dir.getCanonicalFile(),staged.getParentFile().getCanonicalFile());
+            assertEquals(3L,staged.length());
+            transfer.discard();
+            assertTrue(!staged.exists());
+            try{transfer.localUri();fail("Canceled handoff.");}catch(java.io.IOException expected){}
+            AddonCatalog.Transfer interrupted=new AddonCatalog.Transfer();
+            try{
+                interrupted.stage(release,dir,new java.io.ByteArrayInputStream(data){
+                    @Override public int read(byte[] b,int offset,int len){
+                        interrupted.discard();
+                        return super.read(b,offset,len);
+                    }
+                });
+                fail("Canceled stream reached publication.");
+            }catch(java.io.InterruptedIOException expected){}
+            assertEquals(0,dir.list().length);
+        }finally{transfer.discard();dir.delete();}
+    }
+
+    private static void rejectRelease(AddonCatalog entry,JSONObject fixture) throws Exception {
+        try{entry.parse(fixture);fail("Invalid add-on release accepted.");}
+        catch(IllegalArgumentException expected){}
+    }
+
     private void testNetscapeImport() throws Exception {
         BrowserStore store=new BrowserStore(target,primaryMode(),BuildConfig.EDITION);
         String start="<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n";
@@ -406,7 +508,7 @@ public final class ServicesSecurityTest extends Instrumentation {
         for(String otherEdition:new String[]{"team","public","home"})if(!BuildConfig.EDITION.equals(otherEdition))
             rejects(() -> invoke(client, "verifyManifest", new Class<?>[]{String.class}, fixture(otherEdition)));
         rejects(()->new UpdateClient.Config(BuildConfig.EDITION,BuildConfig.REPOSITORY,BuildConfig.UPDATE_KEY_ID,BuildConfig.UPDATE_KEY_SPKI,
-            BuildConfig.ASSET_PREFIX,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,"org.cyphra.browser."+BuildConfig.EDITION+".preview074"));
+            BuildConfig.ASSET_PREFIX,BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,"org.cyphra.browser."+BuildConfig.EDITION+".preview075"));
         rejects(()->new UpdateClient.Config(BuildConfig.EDITION,BuildConfig.REPOSITORY,BuildConfig.UPDATE_KEY_ID,BuildConfig.UPDATE_KEY_SPKI,
             "Another-Edition",BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE,target.getPackageName()));
         rejects(()->new UpdateClient.Config(BuildConfig.EDITION,BuildConfig.REPOSITORY,"another-release-key",BuildConfig.UPDATE_KEY_SPKI,
@@ -444,7 +546,7 @@ public final class ServicesSecurityTest extends Instrumentation {
             UpdateClient client=updater("personal");String fake="github_pat_fixturefixturefixturefixturefixturefixturefixturefixture";
             rejects(()->client.configureToken("ghp_classic_token_is_not_a_fine_grained_read_token"));client.configureToken(fake);
             String encrypted=new BrowserStore(target,"personal",BuildConfig.EDITION).stringPref("github-token-encrypted","");
-            assertTrue(client.hasToken());assertFalse(encrypted.contains(fake));assertEquals(fake,invoke(client,"credential",new Class<?>[]{}));
+            assertTrue(client.hasToken());assertFalse(encrypted.contains(fake));assertEquals("",invoke(client,"credential",new Class<?>[]{}));
             rejects(()->updater("work"));
             rejects(()->new UpdateClient(target,new BrowserStore(target,"personal","public"),config()));
             client.forgetToken();assertFalse(client.hasToken());return;
@@ -459,7 +561,8 @@ public final class ServicesSecurityTest extends Instrumentation {
         assertEquals(fake, invoke(work, "credential", new Class<?>[]{}));
         BrowserStore personalStore = new BrowserStore(target, "personal", BuildConfig.EDITION);
         personalStore.setStringPref("github-token-encrypted", encrypted);
-        rejects(() -> invoke(personal, "credential", new Class<?>[]{}));
+        if(BuildConfig.TEAM)rejects(() -> invoke(personal, "credential", new Class<?>[]{}));
+        else assertEquals("",invoke(personal,"credential",new Class<?>[]{}));
         work.forgetToken(); assertFalse(work.hasToken());
     }
 
@@ -473,6 +576,13 @@ public final class ServicesSecurityTest extends Instrumentation {
         UpdateClient personal = BuildConfig.HOME?null:new UpdateClient(target,new BrowserStore(target,"personal",BuildConfig.EDITION),baseline);
         String envelope = fixtureFile("updater-invalid-apk-" + BuildConfig.EDITION + ".json");
         JSONObject manifest = (JSONObject) invoke(client, "verifyManifest", new Class<?>[]{String.class}, envelope);
+        if(baseline.compatibilityChannel){
+            String version=manifest.getString("version");long code=manifest.getLong("versionCode");
+            manifest.put("tag","android-v"+version+"-build"+code).put("packageName",target.getPackageName());
+            manifest.getJSONObject("assets").getJSONObject("android-universal")
+                .put("name",(BuildConfig.TEAM?"Cyphra-Team":BuildConfig.ASSET_PREFIX)+"-"+version+"-"+code+".apk");
+            envelope=null;
+        }
         Constructor<UpdateClient.Offer> constructor = UpdateClient.Offer.class.getDeclaredConstructor(JSONObject.class, String.class, String.class, boolean.class);
         constructor.setAccessible(true);
         UpdateClient.Offer offer = constructor.newInstance(manifest, envelope,

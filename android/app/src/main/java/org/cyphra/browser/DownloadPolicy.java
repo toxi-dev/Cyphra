@@ -39,6 +39,20 @@ final class DownloadPolicy {
         return new Metadata(limit(name), mime);
     }
 
+    /** Count response-body bytes only when the header describes that unencoded body. */
+    static long contentLength(String raw, String encoding, String transfer) {
+        if (encoding != null && !encoding.isBlank() && !"identity".equalsIgnoreCase(encoding.trim())) return -1;
+        if (transfer != null && !transfer.isBlank() && !"identity".equalsIgnoreCase(transfer.trim())) return -1;
+        if (raw == null || !raw.matches("[0-9]{1,19}")) return -1;
+        try { return Long.parseLong(raw); } catch (NumberFormatException ignored) { return -1; }
+    }
+
+    static int percent(long copied, long total) {
+        if (total <= 0 || copied <= 0) return 0;
+        if (copied >= total) return 100;
+        return Math.min(99, (int) (copied * 100.0 / total));
+    }
+
     private static String dispositionName(String value) {
         if (value == null || value.length() > 8192 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) return null;
         Matcher matcher = PARAMETER.matcher(value);

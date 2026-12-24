@@ -13,6 +13,7 @@ export const APPEARANCE_PREFERENCES = Object.freeze({
   focus: { pref: 'cyphra.ui.focus', type: 'boolean', default: false },
   bookmarksToolbar: { pref: 'browser.toolbars.bookmarks.visibility', type: 'string', default: 'never', values: ['never', 'newtab', 'always'] },
   backgroundColor: { pref: 'cyphra.home.backgroundColor', type: 'string', default: '', pattern: /^(?:#[0-9a-f]{6})?$/i },
+  homeGradient: { pref: 'cyphra.home.gradient', type: 'string', default: '', validator: v => v === '' || !!homeGradient(v) },
   homeAlignment: { pref: 'cyphra.home.alignment', type: 'string', default: 'center', values: ['center', 'start'] },
   homeTextSize: { pref: 'cyphra.home.textSize', type: 'string', default: 'standard', values: ['standard', 'large'] },
   showBrand: { pref: 'cyphra.home.showBrand', type: 'boolean', default: true },
@@ -47,7 +48,7 @@ export const ACCENTS = Object.freeze({
 function valid(definition, value) {
   return (definition.type === 'string' ? typeof value === 'string'
     : definition.type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean')
-    && (!definition.values || definition.values.includes(value)) && (!definition.pattern || (value.length === 0 || value.length === 7) && definition.pattern.test(value));
+    && (!definition.validator || definition.validator(value)) && (!definition.values || definition.values.includes(value)) && (!definition.pattern || (value.length === 0 || value.length === 7) && definition.pattern.test(value));
 }
 
 export function readAppearance(prefs, systemDark = true) {
@@ -95,6 +96,15 @@ export function customHomePalette(value) {
   });
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b >= Math.sqrt(0.0525) - 0.05;
   return { color: value, ink: light ? '#000000' : '#ffffff', theme: light ? 'light' : 'graphite' };
+}
+
+export function homeGradient(value) {
+  if (typeof value !== 'string' || value.length > 23) return null;
+  const match = /^(#[0-9a-f]{6}),(#[0-9a-f]{6}),(0|45|90|135|180|225|270|315),([0-9]{1,3})$/i.exec(value);
+  if (!match || Number(match[4]) > 100) return null;
+  const [, start, end, angle, blend] = match;
+  const spread = Number(blend) * 0.49 + 1;
+  return { start, end, angle, blend, css: `linear-gradient(${angle}deg, ${start} ${50-spread}%, ${end} ${50+spread}%)` };
 }
 
 export function applyAppearance(document, state) {

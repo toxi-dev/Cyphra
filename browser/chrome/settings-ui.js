@@ -308,12 +308,57 @@ var CyphraSettings = (() => {
         win.openWebLinkIn('https://addons.mozilla.org/firefox/extensions/', 'tab');
       });
       appearance.append(element('p', { class: 'cyphra-setting-hint' }, organize.consent));
+      const bitwardenId = '{446900e4-71c2-419f-a6a7-df9c091e268b}';
+      const bitwardenURL = 'https://addons.mozilla.org/firefox/addon/bitwarden-password-manager/';
+      appearance.append(element('h3', {}, 'Passwords · Bitwarden'));
+      appearance.append(element('p', { class: 'cyphra-setting-hint' },
+        'Optional password manager by Bitwarden Inc. Sign into your own encrypted vault, fill matching logins, and approve new or updated passwords. Cyphra never asks for your master password.'));
+      const vaultState = element('p', { id: 'cyphra-bitwarden-status', class: 'cyphra-setting-hint', role: 'status' },
+        'Check the Add-ons Manager for installation status.');
+      appearance.append(vaultState);
+      // A local AddonManager lookup reveals installation state, not vault contents.
+      // No add-on metadata is fetched remotely until an explicit user click.
+      const refreshBitwarden = async () => {
+        if (isPrivate()) { vaultState.textContent = 'Manage extensions in a standard window.'; return; }
+        const generation = panelGeneration;
+        try {
+          if (!addons.getAddonByID) return;
+          const addon = await addons.getAddonByID(bitwardenId);
+          if (win.closed || isPrivate() || generation !== panelGeneration) return;
+          if (!addon) vaultState.textContent = 'Not installed · optional';
+          else if (addon.id !== bitwardenId || addon.type !== 'extension' ||
+            ![addons.SIGNEDSTATE_SIGNED, addons.SIGNEDSTATE_PRIVILEGED].filter(Number.isInteger).includes(addon.signedState))
+            vaultState.textContent = 'Installation could not be verified. Review in Add-ons Manager.';
+          else vaultState.textContent = addon.isActive ? 'Installed · enabled' : 'Installed · disabled';
+        } catch { vaultState.textContent = 'Check the Add-ons Manager for installation status.'; }
+      };
+      panel.addEventListener('popupshown', event => { if (event.target === panel) void refreshBitwarden(); });
+      localAction(appearance, 'Get Bitwarden from Mozilla', 'cyphra-bitwarden-install', () => {
+        // Mozilla's real Add to Firefox flow enforces the signature,
+        // compatibility and permission confirmation. Never force-install.
+        if (!extensionsEnabled()) return;
+        panel.hidePopup();
+        win.openWebLinkIn(bitwardenURL, 'tab');
+      });
+      localAction(appearance, 'Manage Bitwarden', 'cyphra-bitwarden-manage', () => {
+        panel.hidePopup();
+        win.openTrustedLinkIn('about:addons', 'tab');
+      });
+      appearance.append(element('p', { class: 'cyphra-setting-hint' },
+        'Once installed, open Bitwarden from the browser’s Extensions toolbar and pin it if you like. Review permissions and keep private-window access off unless you need it. In Add-ons Manager, use Check for Updates to keep it current.'));
+      localAction(appearance, 'Browser password settings', 'cyphra-bitwarden-password-settings', () => {
+        panel.hidePopup();
+        win.openTrustedLinkIn('about:preferences#privacy', 'tab');
+      });
+      appearance.append(element('p', { class: 'cyphra-setting-hint' },
+        'With Bitwarden enabled, turn off Ask to save passwords in browser settings to avoid duplicate prompts. Existing saved passwords are not deleted. Re-enable browser saving if you later remove Bitwarden.'));
     }
     const general = group('General');
     general.append(element('p', {}, 'Download behavior and the remaining browser controls for this profile.'));
     checkbox(general, 'Ask where to save downloads', 'browser.download.useDownloadDir', true);
     button(general, 'All browser settings', () => { panel.hidePopup(); win.openPreferences(); });
     const home = group('Home');
+    const studioSlot = element('div'); home.append(studioSlot);
     // One-time choices only. Never persist a preset or infer one on upgrade.
     const presets = new Map([
       ['Balanced', { homeLayout: 'balanced', spacing: 'standard', pinStyle: 'cards' }],
@@ -422,13 +467,78 @@ var CyphraSettings = (() => {
     appearanceSelect(pageLayout, 'Ad count, weather and mail', 'widgets', [['auto','Side by side when possible'], ['stack','Stack vertically'], ['hide','Hide cards and keep choices']]);
     appearanceSelect(pageLayout, 'Page layout', 'homeLayout', everyday ? [['balanced','Balanced'], ['wide','Wide · more favorites'], ['focused','Focused · less clutter']] : [['balanced','Balanced · two columns'], ['wide','Wide · more room'], ['focused','Focused · one column']]);
     appearanceSelect(pageLayout, 'New tab background', 'backdrop', [['plain','Solid'], ['aurora','Aurora'], ['dots','Dot grid']]);
-    const colorPicker = field(pageLayout, 'Custom background colour', { id: 'cyphra-appearance-backgroundColor', type: 'color' });
-    colorPicker.addEventListener('change', () => saveAppearance('backgroundColor', colorPicker.value));
-    const resetColor = button(pageLayout, 'Use theme background', () => saveAppearance('backgroundColor', ''));
+    const studio = element('fieldset', { class: 'cyphra-home-studio' });
+    studio.append(element('legend', {}, 'Home Studio'));
+    studioSlot.append(studio);
+    const { homeGradient } = ChromeUtils.importESModule('resource://cyphra/modules/appearance.sys.mjs');
+    const preview = element('div', { class: 'cyphra-studio-preview', role: 'img', 'aria-label': 'Homepage background preview' });
+    preview.append(element('span', {}, edition.displayName), element('span', {}, 'Search or enter an address'));
+    studio.append(preview);
+    const selectStudio = (key, label, options) => {
+      const fieldNode = field(studio, label, { id: 'cyphra-studio-' + key }, 'select');
+      for (const [value, name] of options) fieldNode.append(element('option', { value }, name));
+      return fieldNode;
+    };
+    const mode = selectStudio('mode', 'Background style', [['theme','Theme default'],['solid','Solid'],['gradient','Gradient']]);
+    const start = field(studio, 'First colour', { id: 'cyphra-appearance-backgroundColor', type: 'color' });
+    const end = field(studio, 'Second colour', { id: 'cyphra-studio-end', type: 'color' });
+    const direction = selectStudio('direction', 'Fade direction', [['90','Right'],['180','Down'],['135','Down and right'],['225','Down and left'],['0','Up'],['270','Left'],['45','Up and right'],['315','Up and left']]);
+    const blend = field(studio, 'Blend softness', { id: 'cyphra-studio-blend', type: 'range', min: 0, max: 100, step: 1 });
+    const studioPresets = element('div', { class: 'cyphra-studio-actions', 'aria-label': 'Gradient presets' });
+    studio.append(studioPresets);
+    let savedTheme, savedColor, savedGradient, locked = false;
+    const gradientValue = () => [start.value, end.value, direction.value, blend.value].join(',');
+    const paint = () => {
+      const grad = mode.value === 'gradient';
+      start.disabled = locked || mode.value === 'theme';
+      end.disabled = direction.disabled = blend.disabled = locked || !grad;
+      if (preview.style) preview.style.background = grad ? homeGradient(gradientValue())?.css || savedTheme
+        : mode.value === 'solid' ? start.value : savedTheme;
+    };
+    const restore = () => {
+      const g = homeGradient(savedGradient);
+      mode.value = g ? 'gradient' : savedColor ? 'solid' : 'theme';
+      start.value = g?.start || savedColor || savedTheme;
+      end.value = g?.end || '#425a90';
+      direction.value = g?.angle || '135';
+      blend.value = g?.blend || '100';
+      paint();
+    };
+    for (const [label, first, second] of [['Midnight','#15142d','#5650a0'],['Sunset','#813d76','#ffab65'],['Coast','#087c83','#98dddf']]) {
+      const preset = button(studioPresets, label, () => {
+        if (locked) return;
+        mode.value = 'gradient'; start.value = first; end.value = second;
+        direction.value = '135'; blend.value = '100'; paint();
+      });
+      preset.style?.setProperty('--swatch', homeGradient([first,second,135,100].join(',')).css);
+    }
+    const studioActionRow = element('div', { class: 'cyphra-studio-actions' });
+    studio.append(studioActionRow);
+    const apply = button(studioActionRow, 'Apply', () => {
+      if (locked) return;
+      const isGradient = mode.value === 'gradient';
+      const next = isGradient ? gradientValue() : '';
+      const color = mode.value === 'theme' ? '' : start.value;
+      saveAppearance('backgroundColor', color);
+      saveAppearance('homeGradient', next);
+    });
+    button(studioActionRow, 'Cancel', restore);
+    const reset = button(studioActionRow, 'Reset background', () => { mode.value = 'theme'; paint(); });
+    for (const control of [mode,start,end,direction,blend]) {
+      control.addEventListener('input', paint);
+      control.addEventListener('change', paint);
+    }
+    panel.addEventListener('popuphidden', event => { if (event.target === panel) restore(); });
     appearanceControls.push(state => {
-      colorPicker.value = state.backgroundColor || (state.resolvedTheme === 'light' ? '#f6f7f9' : '#101115');
-      colorPicker.disabled = Services.prefs.prefIsLocked(APPEARANCE_PREFERENCES.backgroundColor.pref);
-      resetColor.disabled = colorPicker.disabled || !state.backgroundColor;
+      const previous = [savedTheme, savedColor, savedGradient].join('|');
+      savedTheme = state.resolvedTheme === 'light' ? '#f6f7f9' : '#101115';
+      savedColor = state.backgroundColor;
+      savedGradient = state.homeGradient;
+      locked = ['backgroundColor','homeGradient'].some(key => Services.prefs.prefIsLocked(APPEARANCE_PREFERENCES[key].pref));
+      for (const child of studioPresets.children) child.disabled = locked;
+      mode.disabled = apply.disabled = reset.disabled = locked;
+      if (previous !== [savedTheme, savedColor, savedGradient].join('|')) restore();
+      else paint();
     });
     appearanceSelect(pageLayout, 'Header and search alignment', 'homeAlignment', [['center','Centered'], ['start','Leading edge']]);
     appearanceSelect(pageLayout, 'Homepage text size', 'homeTextSize', [['standard','Standard'], ['large','Large']]);

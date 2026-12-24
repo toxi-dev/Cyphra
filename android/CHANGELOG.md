@@ -1,6 +1,18 @@
 # Android releases
 
-## 0.1.2 — release candidate
+## 0.7.9 — build 11
+
+- Avoid constructing the native Home screen twice during ordinary cold startup. Keep separate behavior for restored pages, private tabs and enabled external widgets.
+- Keep the built-in ad blocker, filter-list refresh, setup and add-on permission checks unchanged.
+- Keep the universal APK as the standard in-app update. The separately named ARM64 APK is an optional manual download for compatible devices.
+
+## 0.7.8 — build 10 (pending native qualification)
+
+- Customize style, address-bar placement and Home layout during setup. Review optional local imports and reopen setup from Settings.
+- Browse Dark Reader, ClearURLs and SponsorBlock locally. Install only on request, review permissions and manage installed extensions per profile.
+- Check the exact file length and SHA-256 from Mozilla before Gecko verifies the signed private-cache package. Discard temporary files after completion or cancellation.
+
+## 0.1.2 — historical release candidate
 
 - Update the pinned native engine to GeckoView 160.0.20261104181552 / Gecko 160.0, including Mozilla's 10 November Android release/security fixes and packaged certificate-revocation startup installation.
 - Disable Remote Settings polling and reject its transport before request construction, while retaining packaged security data.

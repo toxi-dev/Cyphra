@@ -193,7 +193,7 @@ final class LocalImport {
     private static boolean allowed(String key,String value) {
         switch (key) {
             case "theme": return value.matches("system|graphite|black|light");
-            case "accent": return value.matches("neutral|blue|teal|amber");
+            case "accent": return value.matches("system|neutral|blue|teal|amber");
             case "density": return value.matches("compact|comfortable");
             case "text-scale": return value.matches("90|100|110|125");
             case "home-layout": return value.matches("grid|list");

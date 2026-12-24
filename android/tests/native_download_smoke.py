@@ -13,7 +13,7 @@ from native_ui_smoke import click, launch, nodes, shell
 
 def wait_confirmation():
     for _ in range(20):
-        if any(n.get('text') == 'Save download?' for n in nodes()):
+        if any(n.get('text') == 'Download file?' for n in nodes()):
             return
         time.sleep(.5)
     raise AssertionError('The real attachment did not trigger a native download confirmation.')
@@ -54,7 +54,7 @@ def trigger_download(package, uri):
 
 def respond(action, filename):
     assert any(filename in n.get('text', '') for n in nodes()), 'Server filename is missing from confirmation.'
-    click('Cancel' if action == 'cancel' else 'Save')
+    click('Cancel' if action == 'cancel' else 'Download')
     path = '/sdcard/Download/Cyphra/' + filename
     if action == 'cancel':
         assert shell('test ! -e ' + shlex.quote(path) + ' && echo absent') == 'absent'
@@ -64,6 +64,7 @@ def respond(action, filename):
                 break
             time.sleep(.5)
         assert shell('cat ' + shlex.quote(path)) == 'Cyphra native download fixture'
+        shell('input keyevent 4')
 
 
 def main():

@@ -8,7 +8,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
-import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
@@ -39,6 +38,13 @@ public abstract class MainActivity extends Activity {
     private Engine.Listener engineListener;
     private final Object sessionOwner=new Object();
     private UpdateClient updates;
+    private UpdateClient.Offer availableUpdate;
+    private TextView updateBanner;
+    private boolean updateCheckRunning,updateForeground;
+    private final ExecutorService updateJobs=Executors.newSingleThreadExecutor();
+    private final Handler updateHandler=new Handler(Looper.getMainLooper());
+    private final Runnable deferredUpdateCheck=()->startUpdateCheck(false);
+    private static final long UPDATE_INTERVAL=24L*60*60*1000;
     private SyncClient sync;
     private LinearLayout root, top, bottom;
     private FrameLayout content;
@@ -55,6 +61,7 @@ public abstract class MainActivity extends Activity {
     private WebRequestError lastLoadError;
     private boolean ready, fullScreen;
     private boolean tabsRestored;
+    private boolean freshLaunch;
     private boolean restoredLoading;
     private ShieldsPanel activeShield;
     private File pendingInstall;
@@ -107,11 +114,10 @@ public abstract class MainActivity extends Activity {
             tabsRestored=retained.restored;restoredLoading=retained.loading;fullScreen=retained.fullScreen;
         }else pendingUrl=getIntent().getStringExtra("url");
         store=new BrowserStore(this,mode(),BuildConfig.EDITION);
+        freshLaunch=saved==null&&retained==null&&pendingUrl==null
+            &&BuildConfig.DEFAULT_MODE.equals(mode())
+            &&store.isNewProfile();
         loadAppearance();
-        if(!EditionPolicy.previewWithoutUpdater(BuildConfig.PREVIEW074_DISABLE_STABLE_UPDATER,getPackageName()))
-            updates=new UpdateClient(this,store,new UpdateClient.Config(BuildConfig.EDITION,BuildConfig.REPOSITORY,
-            BuildConfig.UPDATE_KEY_ID,BuildConfig.UPDATE_KEY_SPKI,BuildConfig.ASSET_PREFIX,BuildConfig.VERSION_NAME,
-            BuildConfig.VERSION_CODE,getPackageName()));
         sync=new SyncClient(this,store);
         prompts=new WebPrompts(this,appearance,s->{for(Tab t:tabs)if(t.session==s)return t.url;return "";});
         if(retained!=null)prompts.inheritPendingAndroidRequests(retained.androidRequests);
@@ -119,12 +125,13 @@ public abstract class MainActivity extends Activity {
         engineListener=new Engine.Listener(){
             @Override public void onReady(){runOnUiThread(()->engineReady());}
             @Override public void onStats(GeckoSession s,Engine.Stats stats){runOnUiThread(()->{
+                if(!destroyed)refreshHomeProtection();
                 if(!destroyed && activeShield!=null && activeShield.isShowing() && current!=null && current.session==s) renderShields();
             });}
             @Override public void onFailure(String message){runOnUiThread(()->{
                 if(destroyed)return;
                 startup.setText("Protection could not start. "+message); startup.setVisibility(View.VISIBLE);
-                ready=false; address.setEnabled(false);
+                ready=false; address.setEnabled(false);refreshHomeProtection();
             });}
         };
         engine=Engine.get(this,workMode(),BuildConfig.TEAM,engineListener);
@@ -140,11 +147,15 @@ public abstract class MainActivity extends Activity {
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+                if(v==root&&"bottom".equals(appearance.addressPosition)){
+                    boolean typing=address.hasFocus()&&insets.isVisible(WindowInsets.Type.ime());
+                    bottom.setVisibility(fullScreen||typing?View.GONE:View.VISIBLE);
+                }
                 v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));
             }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(4),dp(4),dp(4),dp(4));
+        top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(8),dp(5),dp(8),dp(5));
         ImageButton home=iconButton("home","Home",()->showHome());
         home.setImageResource(R.drawable.ic_logo);home.setImageTintList(android.content.res.ColorStateList.valueOf(TEXT));top.addView(home,new LinearLayout.LayoutParams(dp(48),dp(48)));
         address=input(BuildConfig.HOME?"Search or type a URL":"Search or enter address");address.setSingleLine(true);address.setTextSize(appearance.sp(15));
@@ -154,10 +165,18 @@ public abstract class MainActivity extends Activity {
         address.setMinimumHeight(dp(48));address.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         address.setTextDirection(View.TEXT_DIRECTION_LTR);
         address.setSelectAllOnFocus(true);address.setEnabled(false);address.setContentDescription("Address and search");
+        address.setOnFocusChangeListener((v,focused)->{
+            if(v==address&&"bottom".equals(appearance.addressPosition))root.requestApplyInsets();
+        });
         address.setOnEditorActionListener((v,action,event)->{navigateInput(address.getText().toString());return true;});
-        top.addView(address,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams addressLayout=new LinearLayout.LayoutParams(0,-2,1);
+        addressLayout.setMarginStart(dp(2));addressLayout.setMarginEnd(dp(2));top.addView(address,addressLayout);
         shield=iconButton("shield","Cyphra Shields",this::showShields);top.addView(shield,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        root.addView(top);
+        if("top".equals(appearance.addressPosition))root.addView(top);
+        updateBanner=text("",14,TEXT);updateBanner.setMinHeight(dp(44));updateBanner.setPadding(dp(16),dp(10),dp(16),dp(10));
+        updateBanner.setBackground(selectable());updateBanner.setFocusable(true);
+        updateBanner.setOnClickListener(v->{if (availableUpdate!=null && updatesAllowed()) showUpdateOffer(availableUpdate);});
+        root.addView(updateBanner,new LinearLayout.LayoutParams(-1,-2));renderUpdateNotice();
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);
         loading.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(appearance.accentColor));loading.setVisibility(View.GONE);root.addView(loading,new LinearLayout.LayoutParams(-1,dp(2)));
         startup=text("Starting local protections…",13,MUTED);startup.setPadding(dp(20),dp(8),dp(20),dp(8));root.addView(startup);
@@ -167,12 +186,15 @@ public abstract class MainActivity extends Activity {
             @Override public void onDetachedFromWindow(){if(BuildConfig.DEBUG)android.util.Log.d("CyphraViewLifecycle","event=view-detaching");super.onDetachedFromWindow();}
             @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(BuildConfig.DEBUG)android.util.Log.d("CyphraViewLifecycle",focused?"event=view-focused":"event=view-unfocused");}
         };gecko.setBackgroundColor(BG);
+        applyDeviceAutofill(deviceAutofillAllowed());
         View divider=new View(this);divider.setBackgroundColor(LINE);root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        if("bottom".equals(appearance.addressPosition))root.addView(top);
         bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER_VERTICAL);bottom.setPadding(dp(4),0,dp(4),0);
         back=iconButton("back","Back",this::backAction);forward=iconButton("forward","Forward",()->{if(current!=null&&current.session!=null)current.session.goForward();});
         bottom.addView(back,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));
         if(appearance.forward)bottom.addView(forward,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));
-        if(appearance.reload)bottom.addView(iconButton("refresh","Reload",this::reloadPage),new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));
+        View reload=iconButton("refresh","Reload",this::reloadPage);
+        if(appearance.reload)bottom.addView(reload,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));
         modeLabel=text(workMode()?"Work":"Personal",12,TEXT);modeLabel.setGravity(Gravity.CENTER);modeLabel.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         modeLabel.setMaxLines(1);modeLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
         modeLabel.setAutoSizeTextTypeUniformWithConfiguration(10,Math.max(11,Math.round(appearance.sp(13))),1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -185,25 +207,46 @@ public abstract class MainActivity extends Activity {
         FrameLayout.LayoutParams countLayout=new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.CENTER);tabButton.addView(tabCount,countLayout);
         tabButton.setBackground(selectable());bottom.addView(tabButton,new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));
         bottom.addView(iconButton("menu","Menu",this::showMenu),new LinearLayout.LayoutParams(0,dp(appearance.toolbarHeight()),1));root.addView(bottom);
-        setContentView(root);appearance.applyWindow(getWindow());showHomeView();
+        View next=forward;
+        bottom.addOnLayoutChangeListener((bar,l,t,r,b,ol,ot,or,ob)->{
+            int available=r-l-bar.getPaddingLeft()-bar.getPaddingRight();
+            int spare=available-dp(BuildConfig.HOME?192:216);
+            boolean fitNext=appearance.forward&&spare>=dp(48);
+            next.setVisibility(fitNext?View.VISIBLE:View.GONE);
+            reload.setVisibility(appearance.reload&&spare>=dp(fitNext?96:48)?View.VISIBLE:View.GONE);
+        });
+        setContentView(root);appearance.applyWindow(getWindow());
+        if(current==null||"about:blank".equals(current.url))showHomeView();
     }
     private void loadAppearance(){appearance=new Appearance(this,store);appearance.apply(this);BG=appearance.background;PANEL=appearance.panel;LINE=appearance.line;TEXT=appearance.text;MUTED=appearance.muted;}
     private void applyAppearance(){
+        int offset=homeOffset();
         boolean wasLoading=loading!=null&&loading.getVisibility()==View.VISIBLE;CharSequence notice=startup==null?"":startup.getText();
         if(activeShield!=null)activeShield.dismiss();loadAppearance();if(prompts!=null)prompts.setAppearance(appearance);buildChrome();
         address.setEnabled(ready);startup.setVisibility(ready?View.GONE:View.VISIBLE);if(!ready)startup.setText(notice);loading.setVisibility(wasLoading?View.VISIBLE:View.GONE);
         if(current!=null&&!"about:blank".equals(current.url)){
             address.setText(current.url);
             if(lastLoadError!=null)showLoadError(loadErrorUri,lastLoadError);
-            else{showGecko();if(current.session!=null)gecko.setSession(current.session);}
+            else{showGecko();if(current.session!=null)attachPasswordManagerSession(current.session);}
         }
         top.setVisibility(fullScreen?View.GONE:View.VISIBLE);bottom.setVisibility(fullScreen?View.GONE:View.VISIBLE);refreshButtons();
+        restoreHomeOffset(offset);
         if(appearancePanel!=null)appearancePanel.refresh();
+    }
+    private int homeOffset(){
+        View page=content.getChildAt(0);
+        return current!=null&&"about:blank".equals(current.url)&&page instanceof ScrollView?page.getScrollY():0;
+    }
+    private void restoreHomeOffset(int offset){
+        if(offset>0&&content.getChildAt(0) instanceof ScrollView){
+            View page=content.getChildAt(0);
+            page.post(()->{if(page.isAttachedToWindow())page.scrollTo(0,offset);});
+        }
     }
     private void showAppearance(){if(appearancePanel!=null&&appearancePanel.isShowing())return;appearancePanel=new AppearancePanel(this,store,this::applyAppearance,()->appearancePanel=null);appearancePanel.show();}
     private void reloadPage(){if(current!=null&&!"about:blank".equals(current.url)){if(current.session==null)navigate(current.url);else current.session.reload();}}
     private void engineReady(){
-        if(ready||shuttingDown||destroyed||isFinishing())return;ready=true;address.setEnabled(true);startup.setVisibility(View.GONE);
+        if(ready||shuttingDown||destroyed||isFinishing())return;ready=true;address.setEnabled(true);startup.setVisibility(View.GONE);refreshHomeProtection();
         if(tabsRestored){
             // Reattach the same document/session, including private tabs. Reusing
             // the launch Intent or disk URLs here would create a second load.
@@ -211,7 +254,7 @@ public abstract class MainActivity extends Activity {
                 address.setText("about:blank".equals(current.url)?"":current.url);
                 if(lastLoadError!=null)showLoadError(loadErrorUri,lastLoadError);
                 else if(!"about:blank".equals(current.url)){
-                    boolean fresh=current.session==null;prepare(current);showGecko();gecko.setSession(current.session);current.session.setActive(true);
+                    boolean fresh=current.session==null;prepare(current);showGecko();attachPasswordManagerSession(current.session);current.session.setActive(true);
                     if(fresh)current.session.loadUri(current.url);
                 }
             }
@@ -234,12 +277,17 @@ public abstract class MainActivity extends Activity {
             else if(tabs.size()<20){initial=new Tab(false);initial.url=pendingUrl;tabs.add(initial);}
             else initial.url=pendingUrl;
         }
-        pendingUrl=null;tabsRestored=true;select(initial);
+        boolean setup=freshLaunch&&pendingUrl==null&&stored.length()==0&&!initial.privateTab;
+        freshLaunch=false;
+        if(setup)store.setBooleanPref("welcome-dismissed",true);
+        pendingUrl=null;tabsRestored=true;select(initial,true);
+        if(setup)showSetup();
     }
     private void prepare(Tab tab){prepare(tab,true);}
     private void prepare(Tab tab,boolean open){
         if(tab.session!=null)return;
         tab.session=engine.newSession(tab.privateTab,open);
+        if(tab.desktop)tab.session.getSettings().setUserAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP);
         bindSession(tab);
     }
     private void bindSession(Tab tab){
@@ -332,19 +380,26 @@ public abstract class MainActivity extends Activity {
         }
     }
     private void selectPopup(Tab tab){
+        forgetClose();
         prompts.dismissPending();
         lastLoadError=null;loadErrorUri=null;
         if(current!=null&&current.session!=null)current.session.setActive(false);
-        current=tab;if(!tab.privateTab)lastOrdinary=tab;showGecko();gecko.setSession(tab.session);tab.session.setActive(true);refreshButtons();saveTabs();
+        current=tab;if(!tab.privateTab)lastOrdinary=tab;showGecko();attachPasswordManagerSession(tab.session);tab.session.setActive(true);refreshButtons();saveTabs();
     }
-    private void select(Tab tab){
+    private void select(Tab tab){select(tab,false);}
+    private void select(Tab tab,boolean firstEngineSelection){
+        if(undoRow!=null)forgetClose();
+        final boolean unowned=current==null;
         prompts.dismissPending();
         lastLoadError=null;loadErrorUri=null;
         if(current!=null&&current.session!=null)current.session.setActive(false);
         current=tab;if(!tab.privateTab)lastOrdinary=tab;tabCount.setText(Integer.toString(tabs.size()));
         address.setText("about:blank".equals(tab.url)?"":tab.url);
-        if("about:blank".equals(tab.url))showHomeView();else{
-            boolean fresh=tab.session==null;prepare(tab);showGecko();gecko.setSession(tab.session);tab.session.setActive(true);
+        if("about:blank".equals(tab.url)){
+            if(!reuseStartupHome(firstEngineSelection,unowned,tab))showHomeView();
+        }else{
+            clearStartupHome();
+            boolean fresh=tab.session==null;prepare(tab);showGecko();attachPasswordManagerSession(tab.session);tab.session.setActive(true);
             if(fresh)tab.session.loadUri(tab.url);
         }
         refreshButtons();saveTabs();
@@ -353,7 +408,7 @@ public abstract class MainActivity extends Activity {
     private void navigate(String url){
         if(!ready){pendingUrl=url;return;}
         if(current==null)newTab(false,null);
-        lastLoadError=null;loadErrorUri=null;current.previousSecurity=current.security;current.navigation.prepare(url);current.url=url;prepare(current);showGecko();gecko.setSession(current.session);current.session.setActive(true);current.session.loadUri(url);
+        lastLoadError=null;loadErrorUri=null;current.previousSecurity=current.security;current.navigation.prepare(url);current.url=url;prepare(current);showGecko();attachPasswordManagerSession(current.session);current.session.setActive(true);current.session.loadUri(url);
         address.clearFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);
         address.setText(url);saveTabs();
     }
@@ -361,12 +416,105 @@ public abstract class MainActivity extends Activity {
         if(!ready){toast("Local protections are still starting.");return;}if(tabs.size()>=20){toast("Close a tab before opening another.");return;}
         Tab tab=new Tab(privateTab);tabs.add(tab);select(tab);if(url!=null)navigate(url);
     }
+    // Only the foreground Tabs dialog can redeem this snapshot. Never retain a renderer.
+    private static final class ClosedTab {
+        final Tab copy=new Tab(false);
+        final int index;
+        final boolean selected,last,wasLastOrdinary;
+        final long deadline;
+        ClosedTab(Tab source,int index,boolean selected,boolean last,boolean wasLastOrdinary,long deadline){
+            copy.url=source.url;
+            copy.title=source.title==null||source.title.length()>512?source.url:source.title;
+            copy.group=source.group;
+            copy.desktop=source.desktop;
+            this.index=index;
+            this.selected=selected;
+            this.last=last;
+            this.wasLastOrdinary=wasLastOrdinary;
+            this.deadline=deadline;
+        }
+    }
+    private ClosedTab closedTab;
+    private View undoRow;
+    private int clearingData;
+    private final Runnable expireClose=this::forgetClose;
+
+    private void forgetClose(){
+        updateHandler.removeCallbacks(expireClose);
+        closedTab=null;
+        if(undoRow!=null)undoRow.setVisibility(View.GONE);
+        undoRow=null;
+    }
     private void close(Tab tab){
-        if(tab.session!=null)tab.session.close();tabs.remove(tab);if(tabs.isEmpty())tabs.add(new Tab(false));
+        forgetClose();
+        int index=tabs.indexOf(tab);
+        if(index<0)return;
+        boolean selected=current==tab;
+        if(!tab.privateTab&&!shuttingDown&&clearingData==0&&updateForeground
+                &&("about:blank".equals(tab.url)||BrowserStore.isWebURL(tab.url))){
+            android.view.accessibility.AccessibilityManager manager=
+                    getSystemService(android.view.accessibility.AccessibilityManager.class);
+            int flags=android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS
+                    |android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT;
+            int timeout=Math.min(60000,manager.getRecommendedTimeoutMillis(12000,flags));
+            closedTab=new ClosedTab(tab,index,selected,tabs.size()==1,tab==lastOrdinary,SystemClock.elapsedRealtime()+timeout);
+            updateHandler.postDelayed(expireClose,timeout);
+        }
+        tab.delegateOwner=null;
+        if(tab.session!=null){
+            if(gecko.getSession()==tab.session)gecko.releaseSession();
+            tab.session.close();
+            tab.session=null;
+        }
+        tabs.remove(index);
+        if(tabs.isEmpty())tabs.add(new Tab(false));
         if(lastOrdinary==tab)lastOrdinary=null;
-        if(current==tab)select(tabs.get(Math.max(0,tabs.size()-1)));tabCount.setText(Integer.toString(tabs.size()));saveTabs();
+        if(selected){
+            loading.setVisibility(View.GONE);
+            select(tabs.get(Math.min(index,tabs.size()-1)));
+        }
+        else {refreshButtons();saveTabs();}
+    }
+    private void undoClose(View body){
+        ClosedTab saved=closedTab;
+        if(undoRow==null||undoRow.getParent()!=body)return;
+        forgetClose();
+        if(saved==null||SystemClock.elapsedRealtime()>=saved.deadline||!updateForeground
+                ||destroyed||shuttingDown||isFinishing()||clearingData!=0||tabs.size()>=20)return;
+        if(saved.last&&tabs.size()==1&&current==tabs.get(0)&&!current.privateTab
+                &&current.session==null&&"about:blank".equals(current.url))tabs.clear();
+        tabs.add(Math.min(saved.index,tabs.size()),saved.copy);
+        if(saved.wasLastOrdinary)lastOrdinary=saved.copy;
+        dismissDialog(body);
+        if(saved.selected){
+            loading.setVisibility(View.GONE);
+            select(saved.copy);
+        }
+        else {refreshButtons();saveTabs();}
+    }
+    // GeckoView owns the Android Autofill delegate. Cyphra does not read,
+    // transmit, cache or import credentials; the service is selected by the user
+    // in Android settings. Preserve the existing ordinary TAB behavior.
+    private static final String DEVICE_AUTOFILL_PREF="device-autofill";
+    private boolean deviceAutofillAllowed(){
+        return current!=null&&!current.privateTab&&store.booleanPref(DEVICE_AUTOFILL_PREF,true);
+    }
+    private void applyDeviceAutofill(boolean enabled){
+        if(gecko==null)return;
+        gecko.setAutofillEnabled(enabled);
+        gecko.setImportantForAutofill(enabled?View.IMPORTANT_FOR_AUTOFILL_AUTO:
+            View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    }
+    private void attachPasswordManagerSession(GeckoSession session){
+        boolean allowed=deviceAutofillAllowed();
+        // Clear the view delegate before attaching a private tab.
+        if(!allowed)applyDeviceAutofill(false);
+        gecko.setSession(session);
+        if(allowed)applyDeviceAutofill(true);
     }
     private void showGecko(){
+        clearStartupHome();
+        homeFeedAbort.run();homeFeedAbort=()->{};homeAdsCount=null;homeAdsDetail=null;
         // Ordinary navigation keeps the same view/session. Detaching it destroys
         // the display surface and deactivates Gecko before reattaching it.
         if(gecko.getParent()==content&&content.getChildCount()==1&&content.getChildAt(0)==gecko){
@@ -383,33 +531,298 @@ public abstract class MainActivity extends Activity {
         current.canBack=false;current.canForward=false;current.security=null;current.url="about:blank";current.title="New tab";current.navigation.home();
         loading.setVisibility(View.GONE);address.setText("");showHomeView();saveTabs();
     }
-    private String blockedOverview(){
-        long count=0;
-        boolean measured=false;
-        if(engine!=null&&engine.isReady()&&current!=null&&!current.privateTab){
-            for(Tab tab:tabs){
-                if(tab.privateTab||tab.session==null||!BrowserStore.isWebURL(tab.url))continue;
-                Engine.Stats stats=engine.snapshot(tab.session);
-                if(stats.measured){count+=stats.blocked;measured=true;}
-            }
-        }
-        return measured?getString(R.string.widget_measured,count):getString(R.string.widget_unavailable);
+    // Only the native ordinary Home already attached while protections initialized
+    // may survive the very first Engine selection. Never cache a page or private tab.
+    private View startupHome,startupWelcome;
+    private boolean startupHomeHasRemoteWidget;
+    private void clearStartupHome(){startupHome=null;startupWelcome=null;startupHomeHasRemoteWidget=false;}
+    private boolean reuseStartupHome(boolean initial,boolean unowned,Tab tab){
+        if(!StartupHomePolicy.reuse(initial,unowned,!tab.privateTab&&"about:blank".equals(tab.url),
+                startupHome!=null&&startupHome.getParent()==content,startupHomeHasRemoteWidget))return false;
+        // engineReady still opens the real first-run wizard. The legacy card
+        // would have been omitted by the discarded second Home inflation.
+        if(startupWelcome!=null&&store.booleanPref("welcome-dismissed",false)
+                &&startupWelcome.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup)startupWelcome.getParent()).removeView(startupWelcome);
+        clearStartupHome();
+        return true;
     }
-    private void homeWidgets(LinearLayout body,boolean privateTab){
-        if(store.booleanPref(Appearance.PREFIX+"widget-ads",true))
-            row(body,getString(R.string.widget_ads),blockedOverview(),null);
-        if(privateTab||current==null)return;
-        String mail=store.stringPref(Appearance.PREFIX+"widget-mail","off");
-        String url="Gmail".equals(mail)?"https://mail.google.com/":"Outlook".equals(mail)?"https://outlook.live.com/":
-            "Proton Mail".equals(mail)?"https://mail.proton.me/":null;
-        if(url!=null)row(body,mail,getString(R.string.widget_mail),()->navigate(url));
-        if(store.booleanPref(Appearance.PREFIX+"widget-news",false))
-            row(body,"BBC News","bbc.com",()->navigate("https://www.bbc.com/news"));
+    private TextView homeAdsCount,homeAdsDetail;
+    private Runnable homeFeedAbort=()->{};
+    private void refreshHomeProtection(){
+        if(homeAdsCount==null||homeAdsDetail==null)return;
+        if(engine==null||!engine.isReady()){
+            boolean failed=engine!=null&&engine.homeProtectionFailed();
+            homeAdsCount.setText(failed?R.string.widget_unavailable:R.string.widget_starting);
+            homeAdsDetail.setText(R.string.widget_local_note);
+        }else{
+            homeAdsCount.setText(java.text.NumberFormat.getIntegerInstance().format(engine.homeBlocks()));
+            homeAdsDetail.setText(R.string.widget_local_note);
+        }
+    }
+    private void openHomeStudio(){
+        new HomeStudio(this,store,appearance,this::applyAppearance,this::showAppearance,dialogs::add,()->homeFeedAbort.run()).show();
+    }
+    private void homeShields(LinearLayout body){
+        if(HomeStudio.visible(store,"shields")){
+            LinearLayout card=widgetCard(body,getString(R.string.widget_ads));
+            homeAdsCount=text("",26,TEXT);homeAdsCount.setPadding(0,dp(6),0,dp(2));card.addView(homeAdsCount);
+            homeAdsDetail=text("",13,MUTED);card.addView(homeAdsDetail);
+            refreshHomeProtection();
+            widgetAction(card,getString(R.string.widget_reset_count),()->dialogBuilder().setTitle(R.string.widget_reset_count)
+                .setMessage(R.string.widget_reset_note).setPositiveButton(R.string.local_save,(d,w)->{
+                    if(engine!=null)engine.resetHomeBlocks();refreshHomeProtection();
+                }).setNegativeButton(R.string.local_cancel,null).show());
+        }
+    }
+    private void homeRemote(LinearLayout body,String section){
         String city=store.stringPref(Appearance.PREFIX+"widget-city","");
-        if(AppearancePanel.validCity(city))
-            row(body,getString(R.string.widget_weather_open,city),"wttr.in",()->navigate("https://wttr.in/"+Uri.encode(city)));
+        String provider=store.stringPref(HomeWidgetData.PROVIDER,"");
+        String feed=store.stringPref(HomeWidgetData.FEED,"");
+        boolean managed=WeatherCredential.configured(store);
+        if("weather".equals(section)&&AppearancePanel.validCity(city)&&(managed||!HomeWidgetData.provider(provider).isEmpty()))
+            remoteWidget(body,getString(R.string.widget_weather),"weather",(managed?"WeatherAPI":provider)+"|"+city,HomeWidgetData.WEATHER_FRESH,
+                request->managed?HomeWidgetData.weatherApi(WeatherCredential.load(store),city,request):HomeWidgetData.weather(provider,city,request));
+        if("headlines".equals(section)&&store.booleanPref(Appearance.PREFIX+"widget-news",false)&&HomeWidgetData.feedUri(feed)!=null)
+            remoteWidget(body,getString(R.string.widget_news),"news",feed,HomeWidgetData.NEWS_FRESH,request->HomeWidgetData.rss(HomeWidgetData.fetch(HomeWidgetData.feedUri(feed),"application/rss+xml, application/atom+xml, application/xml, text/xml",request)));
+    }
+    private void emptyCollection(LinearLayout body,boolean stacked,String icon,String name,String action,Runnable open){
+        LinearLayout row=new LinearLayout(this);
+        row.setMinimumHeight(dp(52));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(dp(8),dp(7),dp(8),dp(7));
+        row.setBackground(selectable());
+        row.setFocusable(true);
+        row.setOnClickListener(v->open.run());
+        ImageView glyph=new ImageView(this);
+        glyph.setImageDrawable(new IconDrawable(icon,appearance.accentColor));
+        row.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
+
+        LinearLayout copy=new LinearLayout(this);
+        copy.setOrientation(stacked?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setPaddingRelative(dp(12),0,0,0);
+        TextView label=text(name,16,TEXT);
+        label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        copy.addView(label,stacked?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+        copy.addView(text(action,14,appearance.accentColor),new LinearLayout.LayoutParams(-2,-2));
+        row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        body.addView(row,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void homeQuickLinks(LinearLayout body,boolean narrow){
+        java.util.List<HomeStudio.Link> links=HomeStudio.links(store);
+        if(links.isEmpty()){
+            emptyCollection(body,narrow,"plus","Quick links","Add links",this::openHomeStudio);
+            return;
+        }
+        section(body,"Quick links");
+        int layoutIndex=HomeStyle.LINKS.index(store);
+        if(layoutIndex==2){
+            for(HomeStudio.Link link:links)homeLink(body,link.title,host(link.url),()->navigate(link.url));
+            return;
+        }
+        boolean tiles=layoutIndex==1;
+        LinearLayout row=null;
+        int columns=HomeStudio.columns(Math.min(getResources().getConfiguration().screenWidthDp,HomeStyle.homeWidth(store)),narrow,tiles);
+        for(int i=0;i<links.size();i++){
+            HomeStudio.Link link=links.get(i);
+            if(i%columns==0){
+                row=new LinearLayout(this);row.setMinimumHeight(dp(72));row.setBaselineAligned(false);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);body.addView(row,lp);
+            }
+            View shortcut;
+            if(tiles){
+                TextView tile=text(link.title,14,TEXT);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(8),dp(10),dp(8),dp(10));
+                tile.setMinimumHeight(dp(80));
+                tile.setMaxLines(3);
+                tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tile.setContentDescription(link.title+", "+host(link.url));
+                tile.setBackground(shape(PANEL,18,LINE));
+                tile.setForeground(selectable());
+                tile.setFocusable(true);
+                tile.setOnClickListener(v->navigate(link.url));
+                shortcut=tile;
+            }else shortcut=homeShortcut(link.title,host(link.url),()->navigate(link.url));
+            LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(0,-2,1);
+            if(i%columns!=columns-1)layout.setMarginEnd(dp(8));
+            row.addView(shortcut,layout);
+        }
+        int leftover=links.size()%columns;
+        if(leftover>0)for(int i=leftover;i<columns;i++){
+            // Empty cells match the gutters of complete rows.
+            LinearLayout.LayoutParams empty=new LinearLayout.LayoutParams(0,0,1);
+            if(i<columns-1)empty.setMarginEnd(dp(8));
+            row.addView(new View(this),empty);
+        }
+    }
+    private LinearLayout widgetCard(LinearLayout parent,String name){
+        LinearLayout card=column(); int pad=dp(appearance.compact()?12:16);
+        card.setPadding(pad,pad,pad,dp(10));
+        card.setBackground(appearance.surface(this,PANEL,16));
+        boolean split=parent.getOrientation()==LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams lp=split?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(12); if(split&&parent.getChildCount()>0)lp.setMarginStart(dp(10));
+        parent.addView(card,lp);
+        TextView heading=text(name,16,TEXT);
+        heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        heading.setAccessibilityHeading(true);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        String icon=name.equals(getString(R.string.widget_ads))?"shield":
+            name.equals(getString(R.string.widget_weather))?"sun":
+            name.equals(getString(R.string.widget_news))?"news":
+            name.equals("Bookmarks")?"bookmark":"plus";
+        IconDrawable glyph=new IconDrawable(icon,appearance.accentColor);
+        glyph.setBounds(0,0,dp(20),dp(20));
+        heading.setCompoundDrawablesRelative(glyph,null,null,null);
+        heading.setCompoundDrawablePadding(dp(8));
+        heading.setPadding(0,0,0,dp(6));
+        card.addView(heading);
+        return card;
+    }
+    private void widgetAction(LinearLayout card,String title,Runnable run){
+        TextView action=text(title,13,appearance.accentColor);
+        action.setMinimumHeight(dp(48));action.setGravity(Gravity.CENTER_VERTICAL);action.setBackground(selectable());
+        action.setFocusable(true);action.setOnClickListener(v->run.run());card.addView(action);
+    }
+    private final ExecutorService homeNetwork=Executors.newSingleThreadExecutor();
+    private interface WidgetLoad { JSONObject load(HomeWidgetData.Request request) throws Exception; }
+    private void remoteWidget(LinearLayout parent,String title,String kind,String key,long fresh,WidgetLoad loader){
+        // Its initial update returns while there is no ordinary selected tab;
+        // a real second render after selection is required for opt-in feeds.
+        if(!ready&&current==null)startupHomeHasRemoteWidget=true;
+        LinearLayout card=widgetCard(parent,title);
+        LinearLayout contents=column();card.addView(contents);
+        TextView footer=text("",12,MUTED);footer.setPadding(0,dp(4),0,0);card.addView(footer);
+        final String cacheKey="widget-cache-"+kind;
+        final boolean[] stopped={false},running={false};
+        final HomeWidgetData.Request[] pending={null};
+        Runnable last=homeFeedAbort;homeFeedAbort=()->{
+            stopped[0]=true;if(pending[0]!=null)pending[0].cancel();last.run();
+        };
+        java.util.function.Consumer<Boolean> update=manual->{
+            if(stopped[0]||running[0]||destroyed||current==null||current.privateTab)return;
+            JSONObject hit=null; long age=Long.MAX_VALUE,lastFetched=0;
+            try{
+                JSONObject entry=new JSONObject(store.stringPref(cacheKey,""));
+                if(key.equals(entry.optString("key"))){
+                    lastFetched=entry.getLong("time");age=HomeWidgetData.cacheAge(System.currentTimeMillis(),lastFetched);if(HomeWidgetData.hasSavedSnapshot(age))hit=entry.getJSONObject("payload");
+                }
+            }catch(Exception ignored){}
+            if(hit!=null)renderWidget(contents,kind,hit);
+            if(!homeNetworkAvailable()){
+                if(hit!=null)footer.setText("Offline · "+homeDataTime(lastFetched));
+                else{contents.removeAllViews();contents.addView(text("Offline · No saved data",14,MUTED));footer.setText("");}
+                return;
+            }
+            if(hit!=null&&!HomeWidgetData.needsFetch(age,fresh,manual)){footer.setText(homeDataTime(lastFetched));return;}
+            if(hit==null){contents.removeAllViews();contents.addView(text(getString(R.string.widget_loading),14,MUTED));}
+            footer.setText(hit==null?"":getString(R.string.widget_updating));
+            JSONObject previous=hit;long previousFetched=lastFetched;running[0]=true;
+            HomeWidgetData.Request request=new HomeWidgetData.Request();
+            pending[0]=request;
+            homeNetwork.execute(()->{
+                JSONObject got=null;
+                try(HomeWidgetData.Request token=request){token.remaining();got=loader.load(token);}
+                catch(Exception ignored){}
+                JSONObject result=got;
+                runOnUiThread(()->{
+                    running[0]=false;pending[0]=null;
+                    if(stopped[0]||destroyed||current==null||current.privateTab)return;
+                    if(result!=null){
+                        try{store.setStringPref(cacheKey,new JSONObject().put("key",key).put("time",System.currentTimeMillis()).put("payload",result).toString());}catch(Exception ignored){}
+                        renderWidget(contents,kind,result);footer.setText(homeDataTime(System.currentTimeMillis()));
+                    }else if(previous!=null){footer.setText(getString(R.string.widget_stale)+" · "+homeDataTime(previousFetched));}
+                    else{contents.removeAllViews();contents.addView(text(getString(R.string.widget_offline),14,MUTED));footer.setText("");}
+                });
+            });
+        };
+        widgetAction(card,getString(R.string.widget_refresh),()->update.accept(true));
+        if("weather".equals(kind)){
+            boolean managed=key.startsWith("WeatherAPI|");
+            widgetAction(card,managed?"Weather data by WeatherAPI.com":getString(R.string.widget_weather_credit),
+                ()->navigate(managed?"https://www.weatherapi.com/":"https://open-meteo.com/en/license"));
+        }
+        update.accept(false);
+    }
+    private boolean homeNetworkAvailable(){
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        return cm==null||cm.getActiveNetwork()!=null;
+    }
+    private String homeDataTime(long when){
+        return "Updated "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(when));
+    }
+    private void renderWidget(LinearLayout box,String kind,JSONObject card){
+        box.removeAllViews();
+        if("weather".equals(kind)){
+            if(!(card.opt("temperature") instanceof Number)){
+                box.addView(text(getString(R.string.widget_unavailable),14,MUTED));
+                return;
+            }
+            TextView value=text(card.optInt("temperature")+" °C",30,appearance.accentColor);
+            box.addView(value);
+            box.addView(text(card.optString("place")+" · "+card.optString("condition"),13,MUTED));
+            if(card.optLong("observedAt",0)>0)box.addView(text("Observed "+java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                .format(new java.util.Date(card.optLong("observedAt"))),12,MUTED));
+            JSONArray days=card.optJSONArray("days");
+            if(days!=null)for(int i=0;i<days.length();i++){
+                JSONObject day=days.optJSONObject(i);if(day==null)continue;
+                TextView forecast=text(day.optString("date")+"  "+day.optInt("low")+"° / "+day.optInt("high")+"°  "+day.optString("condition"),12,TEXT);
+                forecast.setPadding(0,dp(5),0,0);box.addView(forecast);
+            }
+        } else {
+            JSONArray items=card.optJSONArray("items");
+            if(items!=null)for(int i=0;i<items.length();i++){
+                JSONObject entry=items.optJSONObject(i);if(entry==null)continue;
+                String url=entry.optString("url");
+                if(HomeWidgetData.https(url)!=null){
+                    String source=entry.optString("source"),date=entry.optString("date");
+                    if(source.equals("freemalta.com")||source.equals("www.freemalta.com"))source="FreeMalta";
+                    homeLink(box,entry.optString("title"),source+(date.isEmpty()?"":" · "+date),()->navigate(url));
+                }
+            }
+            if(box.getChildCount()==0)box.addView(text(getString(R.string.widget_no_headlines),14,MUTED));
+        }
+    }
+    // Use the browser's real address entry, not a second search engine or web form.
+    private void focusHomeAddress(){
+        if(!ready||address==null||!address.isEnabled()){toast("The browser is still starting.");return;}
+        address.requestFocus();
+        InputMethodManager keyboard=(InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(keyboard!=null)keyboard.showSoftInput(address,InputMethodManager.SHOW_IMPLICIT);
+    }
+    private View homeSearch(){
+        LinearLayout search=new LinearLayout(this);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setPaddingRelative(dp(16),dp(10),dp(14),dp(10));
+        search.setMinimumHeight(dp(54));
+        search.setBackground(appearance.surface(this,PANEL,24));
+        search.setForeground(selectable());
+        search.setFocusable(true);
+        search.setContentDescription("Search or enter an address");
+        ImageView glyph=new ImageView(this);
+        glyph.setImageDrawable(new IconDrawable("search",appearance.accentColor));
+        search.addView(glyph,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        TextView hint=text("Search or enter an address",16,MUTED);
+        hint.setPaddingRelative(dp(12),0,dp(6),0);
+        search.addView(hint,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView arrow=new ImageView(this);
+        arrow.setImageDrawable(new IconDrawable("forward",appearance.accentColor));
+        search.addView(arrow,new LinearLayout.LayoutParams(dp(18),dp(18)));
+        // A single accessible target; the visual label is already announced by its parent.
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        search.setOnClickListener(v->focusHomeAddress());
+        return search;
     }
     private void showHomeView(){
+        // Native Home contains no website login fields.
+        applyDeviceAutofill(false);
+        clearStartupHome();
+        final boolean preReadyOrdinary=!ready&&current==null;
+        homeFeedAbort.run();homeFeedAbort=()->{};
         content.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
         FrameLayout canvas=new FrameLayout(this);scroll.addView(canvas);
@@ -417,52 +830,68 @@ public abstract class MainActivity extends Activity {
         // smaller than the physical display, particularly on tablets.
         int width=getResources().getConfiguration().screenWidthDp;
         boolean narrow=width<360||getResources().getConfiguration().fontScale*appearance.textScale>1.2f;
-        int inset=dp(narrow?16:24);
+        boolean privateTab=current!=null&&current.privateTab;
+        int spacing=privateTab?0:HomeStyle.SPACING.index(store);
+        int inset=dp(narrow?12:spacing==1?12:spacing==2?24:18);
+        int top=spacing==1?6:spacing==2?28:appearance.compact()?8:16;
         LinearLayout body=column();
-        body.setPadding(inset,dp(appearance.compact()?24:36),inset,dp(18));
+        body.setPadding(inset,dp(top),inset,dp(spacing==2?30:18));
         FrameLayout.LayoutParams page=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         canvas.addView(body,page);
+        final int homeWidth=dp(privateTab?600:HomeStyle.homeWidth(store));
         canvas.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             int available=r-l;
-            if(available>0&&page.width!=Math.min(available,dp(600))){
-                page.width=Math.min(available,dp(600));body.setLayoutParams(page);
+            if(available>0&&page.width!=Math.min(available,homeWidth)){
+                page.width=Math.min(available,homeWidth);body.setLayoutParams(page);
             }
         });
-        boolean centered="center".equals(appearance.homeAlignment),privateTab=current!=null&&current.privateTab;
+        boolean centered="center".equals(appearance.homeAlignment);
+        if(!privateTab)canvas.setBackground(HomeStyle.background(store,appearance.accentColor,TEXT,BG,getResources().getDisplayMetrics().density));
         LinearLayout identity=new LinearLayout(this);
         identity.setGravity(Gravity.CENTER_VERTICAL|(centered?Gravity.CENTER_HORIZONTAL:Gravity.START));
-        ImageView logo=new ImageView(this);
-        logo.setImageResource(R.drawable.ic_logo);
-        logo.setImageTintList(android.content.res.ColorStateList.valueOf(TEXT));
-        identity.addView(logo,new LinearLayout.LayoutParams(dp(34),dp(34)));
-        TextView title=text(BuildConfig.HOME?"Cyphra Home":"Cyphra",narrow?25:30,TEXT);
+        ImageView brand=new ImageView(this);
+        brand.setImageResource(R.drawable.ic_logo);
+        brand.setImageTintList(android.content.res.ColorStateList.valueOf(appearance.accentColor));
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(dp(narrow?30:36),dp(narrow?30:36));
+        mark.setMarginEnd(dp(12));identity.addView(brand,mark);
+        TextView title=text(BuildConfig.HOME?"Cyphra Home":"Cyphra",narrow?23:29,TEXT);
+        if(BuildConfig.HOME){
+            android.text.SpannableString wordmark=new android.text.SpannableString(title.getText());
+            wordmark.setSpan(new android.text.style.ForegroundColorSpan(appearance.accentColor),
+                "Cyphra ".length(),wordmark.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setText(wordmark);
+        }
         title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         title.setLetterSpacing(-.035f);title.setAccessibilityHeading(true);
-        title.setPaddingRelative(dp(9),0,0,0);
-        identity.addView(title);body.addView(identity);
-        String context=privateTab?"Private tab":BuildConfig.HOME?"":BuildConfig.TEAM?"Byte Team · "+(workMode()?"Work":"Personal"):(workMode()?"Work profile":"Personal profile");
+        identity.addView(title);
+        if(!privateTab){
+            LinearLayout masthead=column();masthead.setPadding(dp(6),0,dp(6),dp(4));
+            masthead.addView(identity);
+            if(store.booleanPref(Appearance.PREFIX+"home-date",true)){
+                TextView date=text(java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL).format(new java.util.Date()),14,MUTED);
+                date.setPadding(0,dp(2),0,0);
+                date.setGravity(centered?Gravity.CENTER_HORIZONTAL:Gravity.START);
+                masthead.addView(date);
+            }
+            body.addView(masthead);
+        }else body.addView(identity);
+        String context=privateTab?"Private tab":BuildConfig.HOME?"":BuildConfig.TEAM?"Byte Team · "+(workMode()?"Work":"Personal"):(workMode()?"Work profile":"");
         if(!context.isEmpty()){
             TextView profile=text(context,13,MUTED);
             profile.setGravity(centered?Gravity.CENTER_HORIZONTAL:Gravity.START);
             profile.setPadding(0,dp(5),0,0);body.addView(profile);
         }
 
-        LinearLayout search=new LinearLayout(this);
-        search.setGravity(Gravity.CENTER_VERTICAL);search.setPaddingRelative(dp(16),0,dp(4),0);
-        search.setBackground(appearance.searchSurface(this,PANEL));
-        EditText query=input(BuildConfig.HOME?"Search or type a URL":"Search the web");
-        query.setSingleLine(true);query.setTextSize(appearance.sp(16));
-        query.setBackgroundColor(Color.TRANSPARENT);query.setPaddingRelative(0,dp(6),dp(6),dp(6));
-        query.setMinHeight(dp(appearance.compact()?50:54));
-        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        query.setOnEditorActionListener((v,a,e)->{navigateInput(query.getText().toString());return true;});
-        query.setOnFocusChangeListener((v,focused)->search.setActivated(focused));
-        search.addView(query,new LinearLayout.LayoutParams(0,-2,1));
-        search.addView(iconButton("search","Search",()->navigateInput(query.getText().toString())),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        // All home layouts, including private tabs, can open the same real address bar.
         LinearLayout.LayoutParams searchLayout=new LinearLayout.LayoutParams(-1,-2);
-        searchLayout.topMargin=dp(appearance.compact()?18:24);body.addView(search,searchLayout);
+        searchLayout.topMargin=dp(spacing==1?10:spacing==2?24:16);
+        searchLayout.bottomMargin=dp(4);
+        body.addView(homeSearch(),searchLayout);
+
         if(!privateTab && !store.booleanPref("welcome-dismissed",false)){
             LinearLayout welcome=column();
+            if(preReadyOrdinary)startupWelcome=welcome;
             welcome.setBackground(appearance.searchSurface(this,PANEL));
             LinearLayout.LayoutParams welcomeLayout=new LinearLayout.LayoutParams(-1,-2);
             welcomeLayout.topMargin=dp(16);
@@ -477,33 +906,45 @@ public abstract class MainActivity extends Activity {
             if(canImport())row(welcome,getString(R.string.import_title),null,this::chooseImport);
             row(welcome,getString(R.string.welcome_skip),null,()->{
                 dismiss.run();
-                if(!query.isInTouchMode())query.requestFocus();
+                if(!address.isInTouchMode())address.requestFocus();
             });
         }
-        if(appearance.quickActions){
+        if(!privateTab&&appearance.quickActions){
             LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER_VERTICAL);
+            actions.setBaselineAligned(false);actions.setBackground(appearance.surface(this,PANEL,18));
             LinearLayout.LayoutParams actionLayout=new LinearLayout.LayoutParams(-1,-2);actionLayout.topMargin=dp(8);body.addView(actions,actionLayout);
             if(BuildConfig.HOME)homeAction(actions,"history","History",()->showSaved(true));
             else homeAction(actions,"bookmark","Bookmarks",()->showSaved(false));
             homeAction(actions,"private","Private tab",()->newTab(true,null));
+            homeAction(actions,"tune","Customize Home",this::openHomeStudio);
         }
-        homeWidgets(body,privateTab);
-        JSONArray bookmarks=store==null?new JSONArray():store.bookmarks();
-        if(appearance.bookmarks){
-            section(body,"Bookmarks");LinearLayout gridRow=null;int shown=0;
-            if(bookmarks.length()==0){
-                TextView hint=text("Use Save bookmark in the menu to keep a page here.",13,MUTED);
-                hint.setLineSpacing(dp(2),1);hint.setPadding(0,dp(2),0,dp(6));body.addView(hint);
+        if(!privateTab&&!appearance.quickActions){
+            TextView customize=text("Customize Home",14,appearance.accentColor);
+            customize.setMinimumHeight(dp(48));customize.setGravity(Gravity.CENTER);
+            IconDrawable tune=new IconDrawable("tune",appearance.accentColor);
+            tune.setBounds(0,0,dp(20),dp(20));customize.setCompoundDrawablesRelative(null,null,tune,null);
+            customize.setCompoundDrawablePadding(dp(6));customize.setPaddingRelative(dp(15),0,dp(15),0);
+            customize.setBackground(selectable());customize.setFocusable(true);
+            customize.setOnClickListener(v->openHomeStudio());
+            body.addView(customize,new LinearLayout.LayoutParams(-1,-2));
+        }
+        homeAdsCount=null;homeAdsDetail=null;
+        if(!privateTab)for(String module:HomeStudio.order(store)){
+            if(!HomeStudio.visible(store,module))continue;
+            int first=body.getChildCount();
+            switch(module){
+                case "shortcuts":homeQuickLinks(body,narrow);break;
+                case "bookmarks":homeBookmarks(body,narrow);break;
+                case "shields":homeShields(body);break;
+                case "weather":case "headlines":homeRemote(body,module);break;
             }
-            for(int i=0;i<Math.min(appearance.bookmarkCount,bookmarks.length());i++){
-                JSONObject bookmark=bookmarks.optJSONObject(i);if(bookmark==null)continue;String url=bookmark.optString("url");
-                if(!narrow&&"grid".equals(appearance.homeLayout)){
-                    if(shown%2==0){gridRow=new LinearLayout(this);LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.bottomMargin=dp(8);body.addView(gridRow,layout);}
-                    View shortcut=homeShortcut(bookmark.optString("title",host(url)),host(url),()->navigate(url));
-                    LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(0,-1,1);if(shown%2==0)layout.setMarginEnd(dp(8));gridRow.addView(shortcut,layout);shown++;
-                }else homeLink(body,bookmark.optString("title",host(url)),host(url),()->navigate(url));
+            if(spacing==2&&body.getChildCount()>first){
+                android.view.View v=body.getChildAt(first);
+                if(v.getLayoutParams() instanceof LinearLayout.LayoutParams){
+                    LinearLayout.LayoutParams layout=(LinearLayout.LayoutParams)v.getLayoutParams();
+                    layout.topMargin+=dp(10);v.setLayoutParams(layout);
+                }
             }
-            if(gridRow!=null&&shown%2==1)gridRow.addView(new View(this),new LinearLayout.LayoutParams(0,0,1));
         }
         if(!privateTab&&appearance.reading){
             section(body,"Security reading");
@@ -515,20 +956,36 @@ public abstract class MainActivity extends Activity {
             TextView notice=text("Private tabs close when Cyphra exits.",13,MUTED);
             notice.setPadding(0,dp(14),0,dp(4));body.addView(notice);
         }
-        TextView customize=text("Customize Home",14,appearance.accentColor);
-        customize.setMinimumHeight(dp(48));customize.setGravity(Gravity.CENTER_VERTICAL);
-        customize.setBackground(selectable());customize.setFocusable(true);
-        customize.setOnClickListener(v->showAppearance());
-        LinearLayout.LayoutParams customLayout=new LinearLayout.LayoutParams(-2,-2);
-        customLayout.gravity=centered?Gravity.CENTER_HORIZONTAL:Gravity.START;
-        customLayout.topMargin=dp(12);body.addView(customize,customLayout);
-        content.addView(scroll,new FrameLayout.LayoutParams(-1,-1));refreshButtons();
+        content.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        if(preReadyOrdinary)startupHome=scroll;
+        refreshButtons();
+    }
+    private void homeBookmarks(LinearLayout body,boolean narrow){
+        JSONArray bookmarks=store==null?new JSONArray():store.bookmarks();
+        if(appearance.bookmarks){
+            LinearLayout gridRow=null;int shown=0;
+            if(bookmarks.length()==0){
+                emptyCollection(body,narrow,"bookmark","Bookmarks","Import",this::chooseImport);
+                return;
+            }
+            section(body,"Bookmarks");
+            for(int i=0;i<Math.min(appearance.bookmarkCount,bookmarks.length());i++){
+                JSONObject bookmark=bookmarks.optJSONObject(i);if(bookmark==null)continue;String url=bookmark.optString("url");
+                if(!narrow&&"grid".equals(appearance.homeLayout)){
+                    if(shown%2==0){gridRow=new LinearLayout(this);LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.bottomMargin=dp(8);body.addView(gridRow,layout);}
+                    View shortcut=homeShortcut(bookmark.optString("title",host(url)),host(url),()->navigate(url));
+                    LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(0,-1,1);if(shown%2==0)layout.setMarginEnd(dp(8));gridRow.addView(shortcut,layout);shown++;
+                }else homeLink(body,bookmark.optString("title",host(url)),host(url),()->navigate(url));
+            }
+            if(gridRow!=null&&shown%2==1)gridRow.addView(new View(this),new LinearLayout.LayoutParams(0,0,1));
+        }
     }
     private void homeAction(LinearLayout parent,String icon,String label,Runnable action){
         LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(48));item.setPadding(dp(4),dp(6),dp(4),dp(6));item.setBackground(selectable());item.setFocusable(true);
-        boolean stacked=getResources().getConfiguration().screenWidthDp<360||getResources().getConfiguration().fontScale*appearance.textScale>1.2f;
+        boolean stacked=Math.min(getResources().getConfiguration().screenWidthDp,HomeStyle.homeWidth(store))<540
+            ||getResources().getConfiguration().fontScale*appearance.textScale>1.15f;
         if(stacked)item.setOrientation(LinearLayout.VERTICAL);
-        ImageView image=new ImageView(this);image.setImageDrawable(new IconDrawable(icon,MUTED));item.addView(image,new LinearLayout.LayoutParams(dp(18),dp(18)));
+        ImageView image=new ImageView(this);image.setImageDrawable(new IconDrawable(icon,appearance.accentColor));item.addView(image,new LinearLayout.LayoutParams(dp(18),dp(18)));
         TextView title=text(label,13,TEXT);title.setGravity(Gravity.CENTER);title.setPaddingRelative(stacked?0:dp(8),stacked?dp(4):0,0,0);item.addView(title);item.setOnClickListener(v->action.run());parent.addView(item,new LinearLayout.LayoutParams(0,-2,1));
     }
     private void homeLink(LinearLayout body,String title,String detail,Runnable action){
@@ -544,13 +1001,16 @@ public abstract class MainActivity extends Activity {
         item.setOnClickListener(v->action.run());body.addView(item,new LinearLayout.LayoutParams(-1,-2));
     }
     private View homeShortcut(String title,String domain,Runnable action){
-        LinearLayout item=column();item.setPadding(dp(14),dp(14),dp(14),dp(14));item.setFocusable(true);item.setMinimumHeight(dp(72));item.setBackground(shape(PANEL,10,PANEL));item.setForeground(selectable());
-        TextView label=text(title,14,TEXT);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);item.addView(label);
+        LinearLayout item=column();item.setPadding(dp(14),dp(14),dp(14),dp(14));item.setFocusable(true);item.setMinimumHeight(dp(72));item.setBackground(shape(PANEL,14,LINE));item.setForeground(selectable());
+        TextView label=text(title,15,TEXT);
+        label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);item.addView(label);
         TextView detail=text(domain,12,MUTED);detail.setSingleLine(true);detail.setEllipsize(android.text.TextUtils.TruncateAt.END);detail.setPadding(0,dp(5),0,0);item.addView(detail);item.setOnClickListener(v->action.run());return item;
     }
     private void refreshButtons(){
         if(back==null)return;back.setAlpha(current!=null&&current.canBack?.9f:.35f);forward.setAlpha(current!=null&&current.canForward?.9f:.35f);
         modeLabel.setText(current!=null&&current.privateTab?"Private":workMode()?"Work":"Personal");
+        modeLabel.setContentDescription(modeLabel.getText()+", switch Work or Personal profile");
         if(current!=null&&current.privateTab)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(!workMode()&&(current==null||!current.privateTab));
         if(tabCount!=null)tabCount.setText(Integer.toString(Math.max(1,tabs.size())));
@@ -665,6 +1125,10 @@ public abstract class MainActivity extends Activity {
     private void showTabs(){showTabs(0);}
     private void showTabs(int group){
         LinearLayout body=column();
+        if(closedTab!=null){
+            undoRow=row(body,"Undo close tab","Reopen the last standard tab",()->undoClose(body));
+            undoRow.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
         int index=0;
         LinearLayout actions=new LinearLayout(this);
         homeAction(actions,"plus","New tab",()->{newTab(false,null);dismissDialog(body);});
@@ -695,7 +1159,11 @@ public abstract class MainActivity extends Activity {
             item.addView(iconButton("close","Close tab "+(++index),()->{close(tab);dismissDialog(body);showTabs();}),new LinearLayout.LayoutParams(dp(48),dp(48)));
             body.addView(item);
         }
-        dialog(BuildConfig.HOME?"Tabs":"Tabs · "+(workMode()?"Work":"Personal"),body);
+        AlertDialog list=dialog(BuildConfig.HOME?"Tabs":"Tabs · "+(workMode()?"Work":"Personal"),body);
+        list.setOnDismissListener(d->{
+            if(undoRow!=null&&undoRow.getParent()==body)forgetClose();
+        });
+        if(undoRow!=null)undoRow.requestFocus();
     }
     private void showModes(){if(BuildConfig.HOME)return;dialogBuilder().setTitle("Profiles").setMessage("Work and Personal keep separate cookies, bookmarks and settings. Switching closes the current profile; its ordinary tabs are restored next time.")
         .setItems(new String[]{"Work · stricter protection","Personal · everyday browsing"},(d,w)->{
@@ -708,14 +1176,15 @@ public abstract class MainActivity extends Activity {
                 actions.removeAll(Arrays.asList("Save bookmark","Share page","Site information"));
             }else if(current.privateTab)actions.remove("Save bookmark");
         }else actions.add("Tools");
+        if(ordinaryReady())actions.add("Passwords");
         actions.add("Settings");
         dialogBuilder().setTitle(getString(R.string.app_name)).setItems(actions.toArray(new String[0]),(d,w)->{switch(actions.get(w)){
             case "New tab":newTab(false,null);break;case "New private tab":newTab(true,null);break;case "Reload":reloadPage();break;
             case "Forward":if(current!=null&&current.session!=null)current.session.goForward();break;case "Bookmarks":showSaved(false);break;case "History":showSaved(true);break;case "Save bookmark":bookmark();break;
             case "Desktop site":if(current!=null&&current.session!=null){current.desktop=!current.desktop;current.session.getSettings().setUserAgentMode(current.desktop?GeckoSessionSettings.USER_AGENT_MODE_DESKTOP:GeckoSessionSettings.USER_AGENT_MODE_MOBILE);current.session.reload();}break;
-            case "Downloads":try{startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));}catch(ActivityNotFoundException e){toast("Your Android system does not provide a Downloads screen.");}break;
+            case "Downloads":showWebsiteDownloads();break;
             case "Share page":if(current!=null&&BrowserStore.isWebURL(current.url))startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,current.url),"Share page"));break;
-            case "Site information":siteInfo();break;case "Tools":showTools();break;case "Settings":showSettings();break;
+            case "Site information":siteInfo();break;case "Tools":showTools();break;case "Passwords":showPasswordManager();break;case "Settings":showSettings();break;
         }}).show();
     }
     private void showSaved(boolean history){showSaved(history,0);}
@@ -726,7 +1195,7 @@ public abstract class MainActivity extends Activity {
         if(entries.length()==0)row(body,history?"No saved history":"No bookmarks yet",history?(workMode()?"History is off by default in Work.":"The pages you visit will appear here when history is on."):"Save a page from the menu.",null);
         for(int i=0;i<entries.length();i++){JSONObject item=entries.optJSONObject(i);if(item==null||(folder!=0&&item.optInt("folder")!=folder))continue;String url=item.optString("url");View entry=row(body,item.optString("title",host(url)),host(url),()->{navigate(url);dismissDialog(body);});
             if(!history)entry.setOnLongClickListener(v->{dialogBuilder().setTitle("Remove bookmark?").setMessage(item.optString("title",url)).setPositiveButton("Remove",(d,w)->{store.removeBookmark(url);dismissDialog(body);showSaved(false);}).setNegativeButton("Cancel",null).show();return true;});}
-        if(history&&entries.length()>0)row(body,"Clear history","",()->{store.clearHistory();dismissDialog(body);showSaved(true);});dialog(history?"History":"Bookmarks",body);
+        if(history&&entries.length()>0)row(body,"Clear history","",()->{forgetClose();store.clearHistory();dismissDialog(body);showSaved(true);});dialog(history?"History":"Bookmarks",body);
     }
     private void bookmark(){if(current==null||!BrowserStore.isWebURL(current.url)){toast("Open a website to save it.");return;}if(current.privateTab){toast("Bookmarks are disabled in private tabs.");return;}store.addBookmark(current.title,current.url);toast(BuildConfig.HOME?"Bookmark saved.":"Bookmark saved in "+mode()+".");}
     private void showShields(){
@@ -849,10 +1318,378 @@ public abstract class MainActivity extends Activity {
                 toast(getString(R.string.import_done));
             }).show();
     }
+    private boolean ordinaryReady(){
+        return ready&&!shuttingDown&&canImport()&&engine.isReady();
+    }
+    private void showSetup(){
+        if(!ordinaryReady())return;
+        address.clearFocus();
+        ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);
+        new SetupWizard().open(0,null,0);
+    }
+    private final class SetupWizard {
+        private AlertDialog window;
+        private ScrollView scroll;
+        private LinearLayout body;
+        private View focus;
+        private boolean moreStyle;
+        // HomeStudio owns both the preset key and all layout effects.
+        private String preset(){return HomeStudio.preset(store);}
+        private final String[] titles={"Make it yours","Bring your data","Choose your extensions"};
+
+        void open(int step,String restore,int offset){
+            if(window!=null)window.dismiss();
+            if(!ordinaryReady())return;
+            scroll=new ScrollView(MainActivity.this);
+            body=column();scroll.addView(body);
+            body.setBackgroundColor(BG);
+            TextView progress=text("SETUP  ·  "+(step+1)+" / 3",13,appearance.accentColor);
+            progress.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            progress.setLetterSpacing(.035f);
+            LinearLayout wizard=column();
+            wizard.setBackgroundColor(BG);
+            wizard.setAccessibilityPaneTitle(progress.getText()+" · "+titles[step]);
+            progress.setPadding(dp(20),dp(12),dp(20),0);
+            wizard.addView(progress);
+            LinearLayout track=new LinearLayout(MainActivity.this);
+            for(int i=0;i<3;i++){
+                View bar=new View(MainActivity.this);
+                GradientDrawable segment=new GradientDrawable();
+                segment.setColor(i<=step?appearance.accentColor:LINE);
+                segment.setCornerRadius(dp(3));bar.setBackground(segment);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(4),1);
+                lp.setMargins(0,dp(10),dp(4),dp(16));track.addView(bar,lp);
+            }
+            track.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            track.setPadding(dp(20),0,dp(16),0);
+            wizard.addView(track);
+            wizard.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+            body.setPadding(dp(20),0,dp(20),dp(16));
+            TextView heading=text(titles[step],27,TEXT);
+            heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            heading.setLetterSpacing(-.025f);
+            heading.setAccessibilityHeading(true);heading.setFocusableInTouchMode(true);
+            // Keep programmatic and accessibility focus, not the platform's large grey paint.
+            heading.setDefaultFocusHighlightEnabled(false);
+            heading.setPadding(0,0,0,dp(10));body.addView(heading);focus=heading;
+            if(step==0){
+                body.addView(text("Your choices save as you go. You can run setup again in Settings.",14,MUTED));
+                options("Address bar","address-position",appearance.addressPosition,restore,"top","bottom");
+                options("Home layout","preset",preset(),restore,"balanced","focused","dashboard");
+                if(!moreStyle){
+                    row(body,"More style options","Theme, accent and spacing",()->{
+                        moreStyle=true;
+                        open(0,"theme",scroll.getScrollY());
+                    });
+                }else{
+                    options("Theme","theme",appearance.theme,restore,"system","graphite","black","light");
+                    options("Accent","accent",appearance.accent,restore,"system","neutral","blue","teal","amber");
+                    options("Spacing","density",appearance.density,restore,"comfortable","compact");
+                }
+            }else if(step==1){
+                body.addView(text("Choose a file to review before saving. Existing bookmarks stay in place.",15,TEXT));
+                section(body,"Bookmarks");
+                body.addView(text("HTML or JSON · up to 250 bookmarks. Folders become one list.",14,MUTED));
+                section(body,"Cyphra appearance");
+                body.addView(text("Version 1 settings JSON. Passwords cannot be imported on Android.",14,MUTED));
+                section(body,"Privacy");
+                body.addView(text("Files are read on this device. Bookmarks may sync if you already use sync.",14,MUTED));
+                row(body,"Choose a local file","UTF-8 · up to 128 KiB",MainActivity.this::chooseImport);
+            }else{
+                body.addView(text("Extensions are optional. Choosing Install contacts Mozilla. Review permissions before you approve.",15,MUTED));
+                for(AddonCatalog entry:AddonCatalog.values()){
+                    section(body,entry.name);
+                    body.addView(text(entry.detail,14,MUTED));
+                    row(body,"View "+entry.name,"Install or manage",()->browse(entry));
+                }
+                section(body,"Bitwarden · Password manager");
+                body.addView(text("Bitwarden recommends the official Android app. This edition uses native Android password autofill.",14,MUTED));
+                row(body,"Set up Bitwarden","Use the device password manager",MainActivity.this::showPasswordManager);
+            }
+            AlertDialog.Builder builder=dialogBuilder().setView(wizard)
+                .setPositiveButton(step==2?"Finish":"Next",(d,w)->{
+                    if(step<2)open(step+1,null,0);
+                });
+            if(step<2)builder.setNegativeButton("Skip setup",null);
+            if(step>0)builder.setNeutralButton("Back",(d,w)->open(step-1,null,0));
+            window=builder.create();
+            if(step>0)window.setOnCancelListener(d->{if(ordinaryReady())open(step-1,null,0);});
+            window.show();
+            window.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(appearance.accentColor);
+            if(step<2)window.getButton(AlertDialog.BUTTON_POSITIVE).setContentDescription("Next, "+titles[step+1]);
+            View target=focus;ScrollView page=scroll;
+            page.post(()->{
+                if(!page.isAttachedToWindow())return;
+                target.requestFocusFromTouch();
+                page.scrollTo(0,offset);
+                if(restore!=null)
+                    target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()));
+            });
+        }
+        private void options(String label,String key,String current,String restore,String... values){
+            section(body,label);
+            android.content.res.Configuration config=getResources().getConfiguration();
+            int columns=config.screenWidthDp>=360&&config.fontScale*appearance.textScale<=1.15f
+                &&!"preset".equals(key)?2:1;
+            LinearLayout line=null;
+            for(int i=0;i<values.length;i++){
+                String value=values[i];
+                if(i%columns==0){
+                    line=new LinearLayout(MainActivity.this);
+                    body.addView(line,new LinearLayout.LayoutParams(-1,-2));
+                }
+                RadioButton option=new RadioButton(MainActivity.this);
+                option.setText("preset".equals(key)?HomeStudio.layoutName(value):Character.toUpperCase(value.charAt(0))+value.substring(1));
+                option.setTextSize(appearance.sp(15));appearance.markScaled(option);option.setTextColor(TEXT);option.setButtonTintList(appearance.controlTint());
+                option.setChecked(value.equals(current));option.setMinHeight(dp(48));
+                option.setFocusable(true);
+                option.setPaddingRelative(dp(6),dp(4),dp(6),dp(4));
+                option.setBackground(appearance.surface(MainActivity.this,
+                    option.isChecked()?HomeStyle.tint(PANEL,appearance.accentColor,10):PANEL,12));
+                option.setForeground(selectable());
+                if("accent".equals(key)){
+                    int color=Appearance.resolveAccent(MainActivity.this,value,appearance.light);
+                    option.setButtonTintList(android.content.res.ColorStateList.valueOf(color));
+                    if(option.isChecked()){
+                        GradientDrawable swatch=new GradientDrawable();
+                        swatch.setShape(GradientDrawable.OVAL);
+                        swatch.setColor(color);
+                        swatch.setStroke(dp(1),TEXT);
+                        swatch.setBounds(0,0,dp(12),dp(12));
+                        option.setCompoundDrawablesRelative(null,null,swatch,null);
+                        option.setCompoundDrawablePadding(dp(6));
+                    }
+                }
+                option.setContentDescription(label+", "+option.getText());
+                if(key.equals(restore)&&option.isChecked())focus=option;
+                option.setOnClickListener(v->{
+                    if(!ordinaryReady()||value.equals(current))return;
+                    int offset=scroll.getScrollY();
+                    if("preset".equals(key))HomeStudio.applyPreset(store,value);
+                    else store.setStringPref(Appearance.PREFIX+key,value);
+                    applyAppearance();
+                    open(0,key,offset);
+                });
+                LinearLayout.LayoutParams choiceLayout=new LinearLayout.LayoutParams(0,-2,1);
+                choiceLayout.bottomMargin=dp(6);
+                if(columns>1&&i%columns==0)choiceLayout.setMarginEnd(dp(6));
+                line.addView(option,choiceLayout);
+                if(columns>1&&i==values.length-1&&i%columns==0)
+                    line.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,0,1));
+            }
+        }
+    }
+    // A canceled Gecko download may still dispatch its permission callback.
+    // Keep an Activity-free denial delegate until a new explicit review.
+    private static final WebExtensionController.PromptDelegate DENY_INSTALLS=new WebExtensionController.PromptDelegate(){
+        @Override public GeckoResult<WebExtension.PermissionPromptResponse> onInstallPromptRequest(
+                WebExtension addon,String[] permissions,String[] origins,String[] data){
+            return GeckoResult.fromValue(new WebExtension.PermissionPromptResponse(false,false,false));
+        }
+    };
+    private final Handler addonHandler=new Handler(Looper.getMainLooper());
+    private final ExecutorService addonLookup=Executors.newSingleThreadExecutor();
+    private InstallPrompt installPrompt;
+    private void showExtensions(){browse(null);}
+    private void browse(AddonCatalog selected){
+        if(!ordinaryReady())return;
+        if(installPrompt!=null){toast("An extension review is in progress.");return;}
+        WebExtensionController controller=engine.runtime.getWebExtensionController();
+        controller.list().accept(items->{
+            if(!ordinaryReady()||installPrompt!=null)return;
+            LinearLayout body=column();
+            for(AddonCatalog entry:AddonCatalog.values()){
+                if(selected!=null&&entry!=selected)continue;
+                WebExtension found=null;
+                for(WebExtension item:items)if(entry.id.equals(item.id)){found=item;break;}
+                final WebExtension installed=found;
+                if(selected==null){
+                    String state=installed==null?"Available":installed.metaData.enabled?"Enabled":"Disabled";
+                    row(body,entry.name,state+" · "+entry.detail,()->{dismissDialog(body);browse(entry);});
+                }else if(installed==null){
+                    row(body,entry.name,entry.detail,null);
+                    row(body,"Install "+entry.name,"Download from Mozilla and review requested access. Private browsing stays off.",
+                        ()->{dismissDialog(body);startInstall(entry);});
+                }else{
+                    boolean enabled=installed.metaData.enabled;
+                    row(body,(enabled?"Enabled":"Disabled")+" · "+installed.metaData.version,entry.detail,null);
+                    row(body,enabled?"Disable":"Enable","For this profile",()->{
+                        if(!ordinaryReady())return;
+                        dismissDialog(body);
+                        int source=WebExtensionController.EnableSource.USER;
+                        (enabled?controller.disable(installed,source):controller.enable(installed,source))
+                            .accept(value->browse(entry),error->extensionError("Could not change extension state."));
+                    });
+                    row(body,"Remove","Uninstall from this profile",()->{
+                        dismissDialog(body);
+                        dialogBuilder().setTitle("Remove "+entry.name+"?")
+                            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{
+                                if(ordinaryReady())controller.uninstall(installed).accept(value->showExtensions(),
+                                    error->extensionError("Could not remove extension."));
+                            }).show();
+                    });
+                }
+            }
+            if(selected==null){
+                section(body,"Passwords");
+                row(body,"Bitwarden · Android app","Use the native Android password autofill service with Bitwarden.",
+                    ()->{dismissDialog(body);showPasswordManager();});
+            }
+            dialog(selected==null?"Extensions":selected.name,body);
+        },error->extensionError("Could not read installed extensions."));
+    }
+    private void startInstall(AddonCatalog entry){
+        if(!ordinaryReady()||installPrompt!=null)return;
+        InstallPrompt request=new InstallPrompt();
+        installPrompt=request;
+        request.loading=dialogBuilder().setTitle(entry.name).setMessage("Downloading from Mozilla and verifying the file…")
+            .setNegativeButton("Cancel",(d,w)->request.close()).create();
+        request.loading.setOnCancelListener(d->request.close());
+        request.loading.show();
+        addonHandler.postDelayed(request.timeout,60000);
+        request.worker=addonLookup.submit(()->{
+            try{
+                AddonCatalog.Release release=entry.lookup(request.transfer);
+                request.transfer.download(release,getCacheDir());
+                if(!addonHandler.post(()->request.install(release)))request.transfer.discard();
+            }catch(Exception failure){
+                request.transfer.discard();
+                addonHandler.post(request::failed);
+            }
+        });
+    }
+    private void extensionError(String message){
+        if(ordinaryReady())toast(message);
+    }
+    private final class InstallPrompt implements WebExtensionController.PromptDelegate {
+        private GeckoResult<WebExtension.PermissionPromptResponse> pending;
+        private boolean prompted,cancelled,approved;
+        private final AddonCatalog.Transfer transfer=new AddonCatalog.Transfer();
+        private Future<?> worker;
+        private GeckoResult<WebExtension> installing;
+
+        void install(AddonCatalog.Release checked){
+            if(installPrompt!=this){transfer.discard();return;}
+            if(!ordinaryReady()){close();return;}
+            try{
+                String local=transfer.localUri();
+                release=checked;
+                loading.setMessage("Gecko is checking the package signature…");
+                WebExtensionController controller=engine.runtime.getWebExtensionController();
+                controller.setPromptDelegate(this);
+                installing=controller.install(local);
+                installing.accept(item->{
+                    // Gecko has committed its own installed copy at this point.
+                    installing=null;
+                    if(installPrompt!=this)return;
+                    close();
+                    if(approved&&checked.matches(item))browse(checked.entry);
+                    else extensionError("Unexpected installation result. Check Extensions.");
+                },error->{installing=null;failed();});
+            }catch(IOException|RuntimeException failure){failed();}
+        }
+        private final Runnable timeout=()->{
+            if(installPrompt==this&&pending==null)failed();
+        };
+        private AlertDialog loading;
+        private AddonCatalog.Release release;
+        void failed(){
+            if(installPrompt!=this)return;
+            close();
+            if(!cancelled)extensionError("Could not verify or install this Android release. Try again later.");
+        }
+        private AlertDialog dialog;
+        @Override public GeckoResult<WebExtension.PermissionPromptResponse> onInstallPromptRequest(
+                WebExtension addon,String[] permissions,String[] origins,String[] data){
+            if(installPrompt!=this||prompted||!ordinaryReady()||release==null||!release.matches(addon)||permissions==null||origins==null||data==null)
+                return GeckoResult.fromValue(response(false));
+            prompted=true;addonHandler.removeCallbacks(timeout);loading.dismiss();
+            GeckoResult<WebExtension.PermissionPromptResponse> result=new GeckoResult<>();
+            pending=result;
+            dialog=dialogBuilder().setTitle("Install "+release.entry.name+"?")
+                .setMessage(release.entry.detail+"\n\n"+addon.id+" · "+addon.metaData.version+
+                    "\n\nPermissions\n"+describe(permissions)+"\n\nSites\n"+describe(origins)+
+                    "\n\nData collection\n"+describe(data)+"\n\nPrivate browsing access is off.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Install",(d,w)->answer(installPrompt==this&&ordinaryReady()&&release.matches(addon))).create();
+            dialog.setOnDismissListener(d->answer(false));
+            dialog.show();
+            return result;
+        }
+        private String describe(String[] values){
+            return values.length==0?"None":String.join("\n",values);
+        }
+        private WebExtension.PermissionPromptResponse response(boolean allow){
+            return new WebExtension.PermissionPromptResponse(allow,false,false);
+        }
+        private void answer(boolean allow){
+            if(pending==null)return;
+            cancelled=!allow;approved=allow;
+            if(installPrompt==this)addonHandler.postDelayed(timeout,60000);
+            GeckoResult<WebExtension.PermissionPromptResponse> result=pending;
+            pending=null;
+            result.complete(response(allow));
+        }
+        void close(){
+            if(installPrompt!=this)return;
+            installPrompt=null;
+            addonHandler.removeCallbacks(timeout);
+            loading.dismiss();
+            if(worker!=null)worker.cancel(true);
+            try{
+                if(release!=null)engine.runtime.getWebExtensionController().setPromptDelegate(DENY_INSTALLS);
+                answer(false);
+                if(installing!=null)installing.cancel();
+            }finally{
+                transfer.discard();
+                if(dialog!=null)dialog.dismiss();
+            }
+        }
+    }
+    private void showPasswordManager(){
+        if(!ordinaryReady())return;
+        LinearLayout body=column();
+        section(body,"Bitwarden");
+        body.addView(text("Use Bitwarden’s official Android app to sign in to your vault, save and fill website logins. Cyphra uses Android’s own autofill integration and leaves password storage and saving to the service you choose.",14,MUTED));
+        row(body,"Get Bitwarden","Open the official download page in a new tab",()->{
+            if(!ordinaryReady())return;
+            dismissDialog(body);newTab(false,"https://bitwarden.com/download/");
+        });
+        row(body,"Android settings","Search for Passwords, passkeys & autofill. Select Bitwarden under your preferred service.",()->{
+            if(!ordinaryReady())return;
+            try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
+            catch(ActivityNotFoundException e){toast("Open Android Settings and search for Autofill.");}
+        });
+        section(body,"Website autofill");
+        android.view.autofill.AutofillManager manager=getSystemService(android.view.autofill.AutofillManager.class);
+        boolean supported=manager!=null&&manager.isAutofillSupported();
+        body.addView(text(!supported?"Android autofill is unavailable on this device.":
+            manager.isEnabled()?"A device autofill service is enabled. Its settings determine which logins it offers.":
+            "No device autofill service is enabled. Turn on autofill in Bitwarden’s app settings.",14,MUTED));
+        Switch allow=new Switch(this);
+        allow.setText("Allow device autofill on standard tabs");
+        allow.setTextColor(TEXT);allow.setThumbTintList(appearance.controlTint());
+        allow.setMinHeight(dp(48));allow.setPadding(dp(16),dp(10),dp(16),dp(10));
+        allow.setChecked(store.booleanPref(DEVICE_AUTOFILL_PREF,true));
+        allow.setEnabled(supported);
+        allow.setOnCheckedChangeListener((control,enabled)->{
+            if(!ordinaryReady())return;
+            store.setBooleanPref(DEVICE_AUTOFILL_PREF,enabled);
+            applyDeviceAutofill(deviceAutofillAllowed()&&gecko.getSession()!=null&&BrowserStore.isWebURL(current.url));
+        });
+        body.addView(allow);
+        body.addView(text("This setting stays in the current Cyphra profile. Private tabs do not hand website login fields to the device autofill service. Bitwarden may offer to save on supported forms; review before saving.",14,MUTED));
+        dialog("Passwords",body);
+    }
     private void showSettings(){
         LinearLayout body=column();
         if(!BuildConfig.HOME)row(body,"Profiles",workMode()?"Work":"Personal",this::showModes);
         settingsHeading(body,"General");
+        if(ordinaryReady()){
+            row(body,"Run setup again","Style, local import and extensions",()->{dismissDialog(body);showSetup();});
+            row(body,"Extensions","Browse, enable or remove add-ons",()->{dismissDialog(body);showExtensions();});
+            row(body,"Passwords","Bitwarden and Android autofill",()->{dismissDialog(body);showPasswordManager();});
+        }
         if(current!=null&&!current.privateTab)row(body,getString(R.string.local_organize),null,()->{dismissDialog(body);organize();});
         if(canImport())row(body,getString(R.string.import_title),null,()->{dismissDialog(body);chooseImport();});
         row(body,"Appearance",AppearancePanel.themeLabel(appearance.theme)+" · "+(appearance.compact()?"Compact":"Comfortable"),()->{dismissDialog(body);showAppearance();});
@@ -866,11 +1703,24 @@ public abstract class MainActivity extends Activity {
         Switch history=new Switch(this);history.setText("Save browsing history");history.setTextColor(TEXT);history.setSwitchPadding(dp(12));history.setThumbTintList(appearance.controlTint());history.setMinHeight(dp(48));history.setPadding(dp(16),dp(16),dp(16),dp(16));history.setChecked(store.booleanPref("save-history",!workMode()));history.setOnCheckedChangeListener((v,on)->store.setBooleanPref("save-history",on));body.addView(history);
         row(body,"Encrypted sync",sync.isPaired()?"Paired · manual sync":"Not paired",this::showSync);
         settingsHeading(body,"Cyphra");
-        if(updates==null)row(body,"Updates",getString(R.string.preview_updates),null);
-        else row(body,"Updates","Manual checks · "+BuildConfig.VERSION_NAME,this::showUpdates);
+        row(body,"Updates",availableUpdate==null?"Installed "+BuildConfig.VERSION_NAME:"Update available · "+availableUpdate.version,()->{dismissDialog(body);showUpdates();});
         row(body,"Clear browsing data","Cookies, website storage, cache and local history",()->dialogBuilder().setTitle(BuildConfig.HOME?"Clear browsing data?":"Clear "+mode()+" browsing data?").setMessage("Bookmarks and settings are kept. This signs you out of websites in this profile.")
-            .setPositiveButton("Clear",(d,w)->engine.runtime.getStorageController().clearData(StorageController.ClearFlags.ALL).accept(v->{store.clearHistory();toast("Browsing data cleared.");},e->toast("Could not clear browsing data."))).setNegativeButton("Cancel",null).show());
-        row(body,"About "+getString(R.string.app_name),"Version "+BuildConfig.VERSION_NAME+" (build "+BuildConfig.VERSION_CODE+")",()->dialogBuilder().setTitle(getString(R.string.app_name)+" "+BuildConfig.VERSION_NAME).setMessage((BuildConfig.HOME?"Home edition":BuildConfig.TEAM?"Byte Team edition":"Public edition")+"\nGeckoView "+BuildConfig.GECKOVIEW_VERSION+"\n\nTelemetry and background update checks are disabled. Optional sync and updates contact only their configured services when requested.\n\nAndroid source and license notices are in the release.").setPositiveButton("Done",null).show());dialog("Settings",body);
+            .setPositiveButton("Clear",(d,w)->{
+                forgetClose();
+                clearingData++;
+                engine.runtime.getStorageController().clearData(StorageController.ClearFlags.ALL).accept(v->{
+                    clearingData--;
+                    forgetClose();
+                    store.clearHistory();
+                    engine.resetHomeBlocks();
+                    refreshHomeProtection();
+                    toast("Browsing data cleared.");
+                },e->{
+                    clearingData--;
+                    toast("Could not clear browsing data.");
+                });
+            }).setNegativeButton("Cancel",null).show());
+        row(body,"About "+getString(R.string.app_name),"Version "+BuildConfig.VERSION_NAME+" (build "+BuildConfig.VERSION_CODE+")",()->dialogBuilder().setTitle(getString(R.string.app_name)+" "+BuildConfig.VERSION_NAME).setMessage((BuildConfig.HOME?"Home edition":BuildConfig.TEAM?"Byte Team edition":"Public edition")+"\nGeckoView "+BuildConfig.GECKOVIEW_VERSION+"\n\nTelemetry is disabled. Optional update checks run only while Cyphra is open, never in the background.\n\nAndroid source and license notices are in the release.").setPositiveButton("Done",null).show());dialog("Settings",body);
     }
     private void showAdBlockerSettings(){
         LinearLayout body=column();
@@ -913,28 +1763,127 @@ public abstract class MainActivity extends Activity {
             }else{try{engine.setDns(choices[w],"");toast(BuildConfig.HOME?"DNS provider saved.":"DNS saved for "+mode()+".");}catch(Exception e){toast(e.getMessage());}}
         }).setNegativeButton("Cancel",null).show();
     }
-    private void showUpdates(){
-        if(updates==null)return;
-        if(current!=null&&current.privateTab){toast("Updates are disabled in private tabs.");return;}
-        LinearLayout body=column();row(body,"Installed version",BuildConfig.VERSION_NAME+" · "+BuildConfig.EDITION,null);row(body,"Check GitHub","No automatic checks or silent installs",this::checkUpdates);
-        if(BuildConfig.TEAM){row(body,"Repository read token",updates.hasToken()?"Stored with Android Keystore":"Required for private releases",()->{EditText token=input("GitHub repository read token");token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);LinearLayout holder=column();holder.setPadding(dp(16),0,dp(16),0);holder.addView(token);
-            AlertDialog d=dialogBuilder().setTitle("Private GitHub updates").setMessage("Use a token limited to Cyphra-Browser, Contents: read.").setView(holder).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{try{updates.configureToken(token.getText().toString());token.setText("");d.dismiss();toast("Token saved.");}catch(Exception e){token.setError(e.getMessage());}}));d.show();});
-            if(updates.hasToken())row(body,"Remove token","",()->{try{updates.forgetToken();toast("Token removed.");}catch(Exception e){toast("Could not remove token.");}});}dialog("Updates",body);
+    private SharedPreferences updatePrefs(){return getSharedPreferences("android-update-status",MODE_PRIVATE);}
+    private boolean updatesAllowed(){return !isFinishing()&&!destroyed&&!shuttingDown&&(current==null||!current.privateTab);}
+    private UpdateClient updateClient(){
+        if(updates==null)updates=new UpdateClient(this,store,new UpdateClient.Config(BuildConfig.EDITION,BuildConfig.REPOSITORY,
+            BuildConfig.UPDATE_KEY_ID,BuildConfig.UPDATE_KEY_SPKI,BuildConfig.ASSET_PREFIX,BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE,getPackageName()));
+        return updates;
     }
-    private void checkUpdates(){if(updates==null)return;busy("Checking GitHub…",()->{
-        UpdateClient.Offer offer=updates.check();return offer;
-    },value->{UpdateClient.Offer offer=(UpdateClient.Offer)value;if(offer==null||!offer.newer){toast("Cyphra is up to date.");return;}
-        dialogBuilder().setTitle("Cyphra "+offer.version).setMessage("Download the signed release and verify it before opening Android's installer?")
-            .setPositiveButton("Download",(d,w)->busy("Downloading and verifying update…",()->{File file=updates.download(offer);updates.verifyForInstall(file,offer);return file;},file->{pendingInstall=(File)file;pendingOffer=offer;installUpdate();}))
-            .setNegativeButton("Later",null).show();});}
+    private void renderUpdateNotice(){
+        if(updateBanner==null)return;
+        boolean visible=availableUpdate!=null&&updatesAllowed()&&!fullScreen
+            && updatePrefs().getLong("dismissed-code",0)!=availableUpdate.versionCode;
+        if(visible)updateBanner.setText("Cyphra "+availableUpdate.version+" is available · Review");
+        updateBanner.setVisibility(visible?View.VISIBLE:View.GONE);
+    }
+    private void scheduleUpdateCheck(){
+        // First-ever launch remains entirely independent of updater availability.
+        if(!updatePrefs().getBoolean("opened-once",false)){updatePrefs().edit().putBoolean("opened-once",true).apply();return;}
+        updateHandler.removeCallbacks(deferredUpdateCheck);
+        if(updatePrefs().getBoolean("automatic",true))updateHandler.postDelayed(deferredUpdateCheck,8000);
+    }
+    private void showUpdates(){
+        if(!updatesAllowed()){toast("Updates are disabled in private tabs.");return;}
+        final UpdateClient client;
+        try{client=updateClient();}catch(Exception e){toast("Updates are unavailable for this installation.");return;}
+        LinearLayout body=column();
+        row(body,"Installed version",BuildConfig.VERSION_NAME+" (build "+BuildConfig.VERSION_CODE+") · "+(BuildConfig.HOME?"Home":BuildConfig.TEAM?"Byte Team":"Normal"),null);
+        long last=updatePrefs().getLong("last-checked",0);
+        row(body,"Status",availableUpdate!=null?"Cyphra "+availableUpdate.version+" is available":last==0?"Not checked yet":"Last checked "+java.text.DateFormat.getDateTimeInstance().format(new Date(last)),null);
+        row(body,"Check now",BuildConfig.TEAM?"Private Team repository":"Checks this edition on GitHub",()->{dismissDialog(body);startUpdateCheck(true);});
+        if(pendingInstall!=null&&pendingOffer!=null)row(body,"Install downloaded update",pendingOffer.version,()->{dismissDialog(body);installUpdate();});
+        else if(availableUpdate!=null)row(body,"Review update",availableUpdate.version,()->{dismissDialog(body);showUpdateOffer(availableUpdate);});
+        Switch notify=new Switch(this);notify.setText("Notify me about updates");notify.setTextColor(TEXT);notify.setMinHeight(dp(48));notify.setPadding(dp(16),0,dp(16),0);
+        notify.setChecked(updatePrefs().getBoolean("automatic",true));
+        notify.setOnCheckedChangeListener((v,on)->{updatePrefs().edit().putBoolean("automatic",on).apply();if(on)scheduleUpdateCheck();else updateHandler.removeCallbacks(deferredUpdateCheck);});
+        body.addView(notify);row(body,"Automatic checks","At most daily while Cyphra is open. Downloads and Android installation always need your approval.",null);
+        if(BuildConfig.TEAM){row(body,"Repository read token",client.hasToken()?"Stored with Android Keystore":"Required for private releases",()->{EditText token=input("GitHub repository read token");token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);LinearLayout holder=column();holder.setPadding(dp(16),0,dp(16),0);holder.addView(token);
+            AlertDialog d=dialogBuilder().setTitle("Private GitHub updates").setMessage("Use a token limited to Cyphra-Browser, Contents: read.").setView(holder).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{try{client.configureToken(token.getText().toString());token.setText("");d.dismiss();toast("Token saved.");}catch(Exception e){token.setError(e.getMessage());}}));d.show();});
+            if(client.hasToken())row(body,"Remove token","",()->{try{client.forgetToken();toast("Token removed.");}catch(Exception e){toast("Could not remove token.");}});}
+        dialog("Updates",body);
+    }
+    private void startUpdateCheck(boolean manual){
+        if(!updatesAllowed()||(!manual&&!updateForeground))return;
+        if(updateCheckRunning){if(manual)toast("An update check is already running.");return;}
+        final UpdateClient client;
+        try{client=updateClient();}catch(Exception e){if(manual)toast("Updates are unavailable for this installation.");return;}
+        if(BuildConfig.TEAM&&!client.hasToken()){if(manual){toast("Add a repository read token in Updates first.");showUpdates();}return;}
+        long now=System.currentTimeMillis(), last=updatePrefs().getLong("last-attempt",0);
+        if(!manual&&last>0&&now>=last&&now-last<UPDATE_INTERVAL)return;
+        updatePrefs().edit().putLong("last-attempt",now).apply();
+        updateCheckRunning=true;if(manual)toast("Checking for updates…");
+        updateJobs.submit(()->{
+            try{UpdateClient.Offer offer=client.check();runOnUiThread(()->{
+                updateCheckRunning=false;
+                if(destroyed)return;
+                updatePrefs().edit().putLong("last-checked",System.currentTimeMillis()).apply();
+                availableUpdate=offer!=null&&offer.newer?offer:null;renderUpdateNotice();
+                if(!updatesAllowed()||!updateForeground)return;
+                if(manual){if(availableUpdate==null)toast("Cyphra is up to date.");else showUpdateOffer(offer);}
+                else if(availableUpdate!=null&&updatePrefs().getLong("announced-code",0)<offer.versionCode){
+                    updatePrefs().edit().putLong("announced-code",offer.versionCode).apply();
+                    toast("Cyphra "+offer.version+" is available.");
+                }
+            });}catch(Exception e){runOnUiThread(()->{
+                updateCheckRunning=false;
+                if(manual&&updateForeground&&updatesAllowed())dialogBuilder().setTitle("Couldn't check for updates")
+                    .setMessage(e.getMessage()==null?"Check your connection and try again.":e.getMessage()).setPositiveButton("Done",null).show();
+            });}
+        });
+    }
+    private void showUpdateOffer(UpdateClient.Offer offer){
+        if(!updatesAllowed())return;
+        dialogBuilder().setTitle("Cyphra "+offer.version+" is available")
+            .setMessage("Download "+Math.round(offer.size/(1024.0*1024.0))+" MB. Cyphra will check the package, version and signing certificate before opening Android’s installer.")
+            .setPositiveButton("Download",(d,w)->downloadUpdate(offer))
+            .setNegativeButton("Later",(d,w)->{updatePrefs().edit().putLong("dismissed-code",offer.versionCode).apply();renderUpdateNotice();}).show();
+    }
+    private void downloadUpdate(UpdateClient.Offer offer){
+        if(!updatesAllowed())return;
+        final UpdateClient client=updateClient();
+        ProgressDialog progress=new ProgressDialog(appearance.dialogContext(this),appearance.dialogTheme());
+        dialogs.add(progress);progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);progress.setMax(100);
+        progress.setMessage("Downloading update…");progress.setCancelable(true);
+        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.Future<?>[] job=new java.util.concurrent.Future<?>[1];
+        Runnable cancel=()->{cancelled.set(true);if(job[0]!=null)job[0].cancel(true);};
+        progress.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancel",(d,w)->cancel.run());
+        progress.setOnCancelListener(d->cancel.run());progress.show();appearance.decorateDialog(progress,this);
+        job[0]=updateJobs.submit(()->{
+            try{
+                int[] last={-1};
+                File file=client.download(offer,read->{
+                    int percent=(int)Math.min(100,read*100L/offer.size);
+                    if(percent!=last[0]){last[0]=percent;runOnUiThread(()->{if(!cancelled.get()&&progress.isShowing())progress.setProgress(percent);});}
+                });
+                client.verifyForInstall(file,offer);
+                runOnUiThread(()->{
+                    progress.dismiss();
+                    if(cancelled.get()||!updatesAllowed())return;
+                    pendingInstall=file;pendingOffer=offer;
+                    if(updateForeground)installUpdate();else toast("Download is ready. Open Updates to install.");
+                });
+            }catch(Exception e){runOnUiThread(()->{progress.dismiss();if(!cancelled.get()&&updateForeground&&updatesAllowed())
+                dialogBuilder().setTitle("Could not download update").setMessage(e.getMessage()==null?"Please try again.":e.getMessage()).setPositiveButton("Done",null).show();});}
+        });
+    }
     private void installUpdate(){
-        if(updates==null||pendingInstall==null)return;
+        if(pendingInstall==null||pendingOffer==null||!updatesAllowed())return;
+        final UpdateClient client=updateClient();
+        final File apk=pendingInstall; final UpdateClient.Offer offer=pendingOffer;
         if(!getPackageManager().canRequestPackageInstalls()){
             dialogBuilder().setTitle("Allow Cyphra updates").setMessage("Android needs permission for Cyphra to open its package installer. Return here after allowing it.")
                 .setPositiveButton("Open settings",(d,w)->startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),52)).setNegativeButton("Cancel",null).show();return;
         }
-        busy("Verifying APK…",()->{updates.verifyForInstall(pendingInstall,pendingOffer);return pendingInstall;},value->{
-            Uri uri=UpdateProvider.uri(this,(File)value);Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startActivity(intent);}catch(Exception e){toast("Android's installer is unavailable.");}
+        busy("Verifying APK…",()->{client.verifyForInstall(apk,offer);return apk;},value->{
+            if(!updateForeground||!updatesAllowed())return;
+            Uri uri=UpdateProvider.uri(this,(File)value);
+            Intent intent=new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri("Cyphra update",uri));
+            try{startActivity(intent);}catch(Exception e){toast("Android's installer is unavailable.");}
         });
     }
     private void showSync(){
@@ -959,7 +1908,7 @@ public abstract class MainActivity extends Activity {
         }catch(Exception error){output.setText("Could not process this input: "+error.getMessage());}}));d.show();
     }
     private void download(Tab tab,GeckoSession respondingSession,WebResponse response){
-        if(!ownsSession(tab,respondingSession,"external-response-stale")||!respondingSession.isOpen()){if(response.body!=null)try{response.body.close();}catch(IOException ignored){}return;}
+        if(!ownsSession(tab,respondingSession,"external-response-stale")||!respondingSession.isOpen()){if(response.body!=null)WebsiteDownloads.discard(response.body,null);return;}
         // An attachment response is not a committed document. Keep the existing
         // page (or native Home) and never restore an attachment as a saved tab.
         traceNavigation("external-response-before",tab);
@@ -969,33 +1918,108 @@ public abstract class MainActivity extends Activity {
             engine.restoreDocument(respondingSession,tab.navigation.documentUrl);
             traceNavigation("external-context-restored",tab);
             tab.url=tab.navigation.documentUrl;tab.title=tab.navigation.documentTitle;tab.security=tab.previousSecurity;
-            if(tab==current){lastLoadError=null;loadErrorUri=null;loading.setVisibility(View.GONE);address.setText("about:blank".equals(tab.url)?"":tab.url);if("about:blank".equals(tab.url)){respondingSession.setActive(false);showHomeView();}refreshButtons();}
+            if(tab==current){lastLoadError=null;loadErrorUri=null;loading.setVisibility(View.GONE);address.setText("about:blank".equals(tab.url)?"":tab.url);if("about:blank".equals(tab.url)){if(!WebsiteDownloads.owns(respondingSession))respondingSession.setActive(false);showHomeView();}refreshButtons();}
         }
         saveTabs();
         Runnable finish=()->runOnUiThread(()->{
-            if(restored&&tab.navigation.serial==navigation&&tab.session==respondingSession&&"about:blank".equals(tab.url)&&"about:blank".equals(tab.navigation.documentUrl)){
+            // A refused/canceled second prompt can refer to the first transfer's session.
+            // Close only its body; never retire the renderer owned by another download.
+            if(WebsiteDownloads.owns(respondingSession))return;
+            if(!destroyed&&!updateForeground&&tab.session==respondingSession&&respondingSession.isOpen())respondingSession.setActive(false);
+            if(!destroyed&&restored&&tab.navigation.serial==navigation&&tab.session==respondingSession&&"about:blank".equals(tab.url)&&"about:blank".equals(tab.navigation.documentUrl)){
                 if(gecko.getSession()==respondingSession)gecko.releaseSession();if(respondingSession.isOpen())respondingSession.close();tab.session=null;tab.canBack=false;tab.canForward=false;tab.security=null;if(!destroyed&&tab==current)refreshButtons();
             }
         });
         if(response.body==null){finish.run();return;}
         DownloadPolicy.Metadata metadata=DownloadPolicy.derive(response.uri,response.headers.get("Content-Disposition"),response.headers.get("Content-Type"));
+        long total=DownloadPolicy.contentLength(response.headers.get("Content-Length"),
+                response.headers.get("Content-Encoding"),response.headers.get("Transfer-Encoding"));
+        String message=metadata.filename+"\n\n"+host(response.uri);
+        if(tab.privateTab)message+="\n\nThis file will be saved to shared Android Downloads.";
         boolean[] accepted={false};
-        AlertDialog confirmation=dialogBuilder().setTitle("Save download?").setMessage(metadata.filename+"\n\n"+host(response.uri)).setPositiveButton("Save",(d,w)->{
+        AlertDialog confirmation=dialogBuilder().setTitle("Download file?").setMessage(message).setPositiveButton("Download",(d,w)->{
+            if(WebsiteDownloads.active()){
+                toast("A download is already running. Try again when it finishes.");
+                return;
+            }
+            WebsiteDownloads.Job job=WebsiteDownloads.start(this,workMode(),metadata,response.body,respondingSession,tab.privateTab,total,finish);
+            if(job==null){toast("Could not start this download. Try again from the page.");return;}
             accepted[0]=true;
-            busy("Saving download…",()->{
-                Uri dest=null;
-                try(InputStream in=response.body){
-                    ContentValues values=new ContentValues();values.put(MediaStore.Downloads.DISPLAY_NAME,metadata.filename);values.put(MediaStore.Downloads.MIME_TYPE,metadata.mimeType);values.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Cyphra");values.put(MediaStore.Downloads.IS_PENDING,1);
-                    dest=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);if(dest==null)throw new IOException("Could not create download.");
-                    try(OutputStream out=getContentResolver().openOutputStream(dest)){if(out==null)throw new IOException("Could not write download.");byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.flush();}
-                    ContentValues finished=new ContentValues();finished.put(MediaStore.Downloads.IS_PENDING,0);
-                    if(getContentResolver().update(dest,finished,null,null)!=1)throw new IOException("Could not finish saving download.");
-                    return metadata.filename;
-                }catch(Exception e){if(dest!=null)try{getContentResolver().delete(dest,null,null);}catch(Exception ignored){}throw e;}finally{finish.run();}
-            },value->toast("Saved to Downloads/Cyphra."));
+            showDownloadProgress(job);
         }).setNegativeButton("Cancel",null).create();
-        confirmation.setOnDismissListener(d->{if(!accepted[0]){try{response.body.close();}catch(IOException ignored){}finish.run();}});
+        confirmation.setOnDismissListener(d->{if(!accepted[0])WebsiteDownloads.discard(response.body,finish);});
         confirmation.show();
+    }
+    private void showWebsiteDownloads(){
+        boolean privateTab=current!=null&&current.privateTab;
+        WebsiteDownloads.Job job=WebsiteDownloads.visible(privateTab);
+        if(job!=null){showDownloadProgress(job);return;}
+        DownloadReceipt receipt=WebsiteDownloads.recent(privateTab);
+        if(receipt!=null){
+            AlertDialog recent=dialogBuilder().setTitle("Downloads")
+                .setMessage(receipt.filename+"\n\n"+receipt.outcome.message)
+                .setPositiveButton("Open Downloads",(d,w)->openAndroidDownloads())
+                .setNegativeButton("Close",null).create();
+            recent.show();
+            return;
+        }
+        openAndroidDownloads();
+    }
+    private void openAndroidDownloads(){
+        try{
+            // Downloads is the system owner and display surface, not a private browser history.
+            startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+        }catch(ActivityNotFoundException e){toast("Open the Files app and look in Downloads/Cyphra.");}
+    }
+    private void showDownloadProgress(WebsiteDownloads.Job job){
+        LinearLayout body=column();body.setPadding(dp(20),dp(8),dp(20),0);
+        body.addView(text(job.metadata.filename,16,TEXT));
+        ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        body.addView(progress,new LinearLayout.LayoutParams(-1,dp(22)));
+        TextView status=text("",14,MUTED);body.addView(status);
+        TextView background=text("You can leave Cyphra while this downloads.",13,MUTED);
+        background.setPadding(0,dp(8),0,dp(8));body.addView(background);
+        TextView notify=null;
+        if(!job.privateTab&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            notify=text("Show progress in notifications",14,TEXT);
+            notify.setPadding(0,dp(12),0,dp(8));notify.setMinHeight(dp(48));notify.setFocusable(true);
+            notify.setBackground(selectable());
+            notify.setOnClickListener(v->requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91));
+            body.addView(notify);
+        }
+        final TextView noticeAction=notify;
+        AlertDialog panel=dialogBuilder().setTitle("Downloading").setView(body)
+            .setPositiveButton("Hide",null).setNegativeButton("Cancel download",null).create();
+        Handler ui=new Handler(Looper.getMainLooper());
+        Runnable refresh=new Runnable(){@Override public void run(){
+            if(!panel.isShowing())return;
+            boolean terminal=job.stopped;
+            int percent=job.success?100:DownloadPolicy.percent(job.copied,job.total);
+            boolean indeterminate=!terminal&&job.total<=0;
+            if(progress.isIndeterminate()!=indeterminate)progress.setIndeterminate(indeterminate);
+            if(progress.getProgress()!=percent)progress.setProgress(percent);
+            String summary=job.total>0?percent+"% downloaded":"Download progress";
+            if(!summary.contentEquals(progress.getContentDescription()==null?"":progress.getContentDescription()))
+                progress.setContentDescription(summary);
+            String detail=job.success?"Saved to Downloads/Cyphra":terminal?
+                (job.canceled?"Download canceled":"Download failed. Try again."):(job.canceled?"Canceling…":
+                (job.total>0?percent+"% · ":"")+WebsiteDownloads.sizes(MainActivity.this,job));
+            if(!detail.contentEquals(status.getText()))status.setText(detail);
+            panel.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!terminal&&!job.canceled);
+            background.setVisibility(terminal?View.GONE:View.VISIBLE);
+            if(noticeAction!=null)noticeAction.setVisibility(terminal||
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED?View.GONE:View.VISIBLE);
+            if(terminal){
+                panel.setTitle(job.success?"Download complete":job.canceled?"Download canceled":"Download failed");
+                panel.getButton(AlertDialog.BUTTON_POSITIVE).setText(job.success?"Open Downloads":"Close");
+                panel.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{panel.dismiss();if(job.success)openAndroidDownloads();});
+            }else ui.postDelayed(this,1350);
+        }};
+        panel.setOnDismissListener(d->ui.removeCallbacks(refresh));
+        panel.show();
+        panel.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->job.cancel());
+        refresh.run();
     }
     private void traceNavigation(String event,Tab tab){
         if(!BuildConfig.DEBUG)return;
@@ -1030,28 +2054,57 @@ public abstract class MainActivity extends Activity {
     private String host(String url){try{String host=Uri.parse(url).getHost();return host==null?"":host;}catch(Exception e){return "";}}
     private void toast(String message){Toast.makeText(this,message==null?"Could not complete the action.":message,Toast.LENGTH_SHORT).show();}
     private void copy(String value){((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Cyphra",value));toast("Copied.");}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);String url=intent.getStringExtra("url");if(BrowserStore.isWebURL(url))navigate(url);}
-    @Override protected void onPause(){if(current!=null)traceNavigation("activity-pause",current);saveTabs();if(current!=null&&current.session!=null)current.session.setActive(false);super.onPause();}
-    @Override protected void onResume(){super.onResume();if(current!=null&&current.session!=null)current.session.setActive(true);if(current!=null)traceNavigation("activity-resume",current);}
-    @Override public void onConfigurationChanged(android.content.res.Configuration configuration){super.onConfigurationChanged(configuration);if(appearance!=null&&"system".equals(appearance.theme))applyAppearance();}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);forgetClose();setIntent(intent);String url=intent.getStringExtra("url");if(BrowserStore.isWebURL(url))navigate(url);}
+    @Override protected void onPause(){forgetClose();updateForeground=false;updateHandler.removeCallbacks(deferredUpdateCheck);if(current!=null)traceNavigation("activity-pause",current);saveTabs();if(current!=null&&current.session!=null&&!WebsiteDownloads.owns(current.session))current.session.setActive(false);super.onPause();}
+    @Override protected void onResume(){super.onResume();if(current!=null&&current.session!=null)current.session.setActive(true);if(current!=null)traceNavigation("activity-resume",current);updateForeground=true;scheduleUpdateCheck();renderUpdateNotice();}
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration){
+        super.onConfigurationChanged(configuration);
+        if(appearance==null||current==null)return;
+        boolean night=(configuration.uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        boolean paletteChanged="system".equals(appearance.theme)&&appearance.light==night;
+        if(!paletteChanged){
+            // Preserve the live editor and Gecko surface across window resizes.
+            if("about:blank".equals(current.url)&&content.getChildAt(0) instanceof ScrollView){
+                int offset=homeOffset();
+                showHomeView();
+                restoreHomeOffset(offset);
+            }
+            return;
+        }
+        // Never persist an unfinished address.
+        boolean editing=address.hasFocus();
+        String draft=editing?address.getText().toString():null;
+        int start=address.getSelectionStart(),end=address.getSelectionEnd();
+        applyAppearance();
+        if(editing){
+            address.setText(draft);
+            address.requestFocus();
+            if(start>=0&&end>=0)address.setSelection(start,end);
+        }
+    }
     // API 33+ uses the native OnBackInvokedDispatcher registered above.
     // This override is the required fallback only on Android 10–12.
     @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed(){if(Build.VERSION.SDK_INT<33)backAction();}
     private void shutdownProfile(){
-        if(shuttingDown||engine==null)return;shuttingDown=true;ready=false;saveTabs();prompts.dismissPending();
+        if(shuttingDown||engine==null)return;shuttingDown=true;forgetClose();ready=false;saveTabs();prompts.dismissPending();
         engine.shutdownGracefully(()->{finishAndRemoveTask();android.os.Process.killProcess(android.os.Process.myPid());});
     }
     @Override public Object onRetainNonConfigurationInstance(){return shuttingDown?null:new RetainedTabs(this);}
     @Override protected void onDestroy(){
+        homeFeedAbort.run();homeNetwork.shutdownNow();
         destroyed=true;
+        if(installPrompt!=null)installPrompt.close();
+        addonLookup.shutdownNow();
         if(activeShield!=null)activeShield.dismiss();if(appearancePanel!=null)appearancePanel.dismiss();
         try{unregisterReceiver(modeReceiver);}catch(Exception ignored){}
-        if(engine!=null){engine.clearListener(engineListener);if(!isChangingConfigurations()&&!shuttingDown)shutdownProfile();}
+        if(engine!=null){engine.clearListener(engineListener);if(!isChangingConfigurations()&&!shuttingDown&&!WebsiteDownloads.active())shutdownProfile();}
         if(prompts!=null)prompts.dismissPending();detachSessions();
         for(Dialog dialog:new ArrayList<>(dialogs))dialog.dismiss();dialogs.clear();
+        updateHandler.removeCallbacks(deferredUpdateCheck);updateJobs.shutdownNow();
         jobs.shutdown();super.onDestroy();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PICK_IMPORT){importResult(result,data);return;}if(request==52){if(getPackageManager().canRequestPackageInstalls())installUpdate();}else prompts.onActivityResult(request,result,data);}
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);prompts.onRequestPermissionsResult(request,results);}
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request!=91)prompts.onRequestPermissionsResult(request,results);}
 }

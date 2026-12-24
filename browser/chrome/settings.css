@@ -227,3 +227,46 @@
     background: var(--cy-accent) !important; color: var(--cy-surface) !important; font-weight: 650 !important;
   }
 }
+
+.cyphra-home-studio { min-inline-size: 0; border: 1px solid var(--cy-line); border-radius: 12px; padding: 10px 12px 12px; margin: 0 0 12px; }
+.cyphra-home-studio legend { padding-inline: 5px; font-weight: 700; }
+.cyphra-studio-preview { min-height: 108px; padding: 12px; border: 1px solid var(--cy-line); border-radius: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; }
+.cyphra-studio-preview span { color: var(--cy-text); background: var(--cy-bg); border-radius: 100px; padding: 5px 13px; }
+.cyphra-studio-preview span:first-child { font-weight: 700; }
+.cyphra-studio-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 8px; }
+.cyphra-studio-actions button[style]::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; margin-inline-end: 6px; background: var(--swatch); }
+
+/* Next setup polish: controls retain native semantics and expand when
+   the panel is narrow. Use local palette; no new assets or providers. */
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  #cyphra-settings-content .cyphra-settings-tabs button {
+    border-radius: 10px !important; min-height: 38px !important;
+  }
+  #cyphra-settings-content .cyphra-settings-tabs button[aria-selected="true"] {
+    background: var(--cy-accent-wash) !important;
+    border-color: var(--cy-accent) !important;
+  }
+  #cyphra-settings-content .cyphra-settings-pages fieldset { line-height: 1.5 !important; }
+  #cyphra-settings-content .cyphra-theme-choice {
+    border-radius: 12px !important; padding: 10px !important;
+  }
+  #cyphra-settings-content .cyphra-theme-preview {
+    border-radius: 6px !important; height: 54px !important;
+  }
+  #cyphra-settings-content :is(input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"]),select,button) {
+    min-height: 36px !important;
+  }
+  #cyphra-settings-content[data-setup] .cyphra-settings-header {
+    border-block-end: 1px solid var(--cy-line) !important;
+  }
+  #cyphra-settings-content[data-setup] :is(#cyphra-setup-next,#cyphra-setup-finish) {
+    min-height: 44px !important; border-radius: 12px !important;
+  }
+  @media (max-width: 420px) {
+    #cyphra-settings-content .cyphra-theme-choices {grid-template-columns: minmax(0,1fr) !important;}
+    #cyphra-settings-content .cyphra-settings-tabs button {min-height: 42px !important;}
+  }
+  @media (forced-colors: active) {
+    #cyphra-settings-content .cyphra-settings-tabs button[aria-selected="true"] {border-color: Highlight !important;}
+  }
+}
