@@ -349,8 +349,8 @@ public abstract class MainActivity extends Activity {
             @Override public void onContextMenu(GeckoSession s,int x,int y,ContextElement element){
                 if(!ownsSession(tab,s,"context-menu-stale"))return;
                 String url=element.linkUri;if(url==null||!BrowserStore.isWebURL(url))return;
-                dialogBuilder().setTitle(host(url)).setItems(new String[]{"Open in new tab","Copy link"},(d,w)->{
-                    if(w==0)newTab(tab.privateTab,url);else copy(url);
+                dialogBuilder().setTitle(host(url)).setItems(new String[]{"Open in new tab","Copy link","Copy link without tracking"},(d,w)->{
+                    if(w==0)newTab(tab.privateTab,url);else if(w==1)copy(url);else cleanLink(url,false);
                 }).show();
             }
             @Override public void onExternalResponse(GeckoSession s,WebResponse response){download(tab,s,response);}
@@ -1176,6 +1176,10 @@ public abstract class MainActivity extends Activity {
                 actions.removeAll(Arrays.asList("Save bookmark","Share page","Site information"));
             }else if(current.privateTab)actions.remove("Save bookmark");
         }else actions.add("Tools");
+        if(current!=null&&BrowserStore.isWebURL(current.url)){
+            int share=actions.indexOf("Share page");
+            actions.add(share+1,"Copy link without tracking");actions.add(share+2,"Share link without tracking");
+        }
         if(ordinaryReady())actions.add("Passwords");
         actions.add("Settings");
         dialogBuilder().setTitle(getString(R.string.app_name)).setItems(actions.toArray(new String[0]),(d,w)->{switch(actions.get(w)){
@@ -1184,6 +1188,8 @@ public abstract class MainActivity extends Activity {
             case "Desktop site":if(current!=null&&current.session!=null){current.desktop=!current.desktop;current.session.getSettings().setUserAgentMode(current.desktop?GeckoSessionSettings.USER_AGENT_MODE_DESKTOP:GeckoSessionSettings.USER_AGENT_MODE_MOBILE);current.session.reload();}break;
             case "Downloads":showWebsiteDownloads();break;
             case "Share page":if(current!=null&&BrowserStore.isWebURL(current.url))startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,current.url),"Share page"));break;
+            case "Copy link without tracking":if(current!=null)cleanLink(current.url,false);break;
+            case "Share link without tracking":if(current!=null)cleanLink(current.url,true);break;
             case "Site information":siteInfo();break;case "Tools":showTools();break;case "Passwords":showPasswordManager();break;case "Settings":showSettings();break;
         }}).show();
     }
@@ -2079,6 +2085,18 @@ public abstract class MainActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private String host(String url){try{String host=Uri.parse(url).getHost();return host==null?"":host;}catch(Exception e){return "";}}
     private void toast(String message){Toast.makeText(this,message==null?"Could not complete the action.":message,Toast.LENGTH_SHORT).show();}
+    private void cleanLink(String raw,boolean share){
+        CleanLink.Result result=CleanLink.inspect(raw);
+        if(result.url()==null){toast(result.status().equals("sensitive")?"Address may contain a private token or signature. Not copied or shared.":"This address cannot be cleaned.");return;}
+        String detail=result.removed()>0?result.removed()+" known tracking "+(result.removed()==1?"parameter":"parameters")+" removed.":"No known tracking parameters found.";
+        if(share){
+            toast(detail);
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,result.url()),"Share cleaned link"));
+        }else{
+            try{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Cyphra link",result.url()));toast("Copied. "+detail);}
+            catch(RuntimeException e){toast("Clipboard unavailable. Nothing copied.");}
+        }
+    }
     private void copy(String value){((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Cyphra",value));toast("Copied.");}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);forgetClose();setIntent(intent);String url=intent.getStringExtra("url");if(BrowserStore.isWebURL(url))navigate(url);}
     @Override protected void onPause(){forgetClose();updateForeground=false;updateHandler.removeCallbacks(deferredUpdateCheck);if(current!=null)traceNavigation("activity-pause",current);saveTabs();if(current!=null&&current.session!=null&&!WebsiteDownloads.owns(current.session))current.session.setActive(false);super.onPause();}

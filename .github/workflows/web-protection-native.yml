@@ -1,7 +1,7 @@
 name: Live web protection native qualification
 on:
   push:
-    branches: [web-protection-0.8.8]
+    branches: [clean-link-0.8.9]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - name: Test live warning with synthetic hosts
         run: python tests/web_protection_native.py
       - name: Test actual packaged Android extension hooks
-        run: node --test tests/android-shields-context.test.mjs tests/web-protection.test.mjs
+        run: node --test tests/android-shields-context.test.mjs tests/web-protection.test.mjs tests/clean-link.test.mjs tests/desktop-ui.test.mjs
       - name: Build Linux package only after test success
         run: python scripts/build-linux.py
       - name: Preserve qualified Linux release package

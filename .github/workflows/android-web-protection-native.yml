@@ -1,7 +1,7 @@
-name: Android native web protection qualification
+name: Android native clean link qualification
 on:
   push:
-    branches: [web-protection-0.8.7]
+    branches: [clean-link-0.8.9]
     paths: ['.github/workflows/android-web-protection-native.yml']
 permissions:
   contents: read
@@ -35,23 +35,10 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           printf '%s\n' "$SDK/cmdline-tools/latest/bin" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
           echo no | avdmanager create avd --force --name cyphra-web-qa --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-      - name: Test-only synthetic fixture
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import json,hashlib
-          p=Path('android/app/src/main/assets/shields/filters')
-          f=p/'threat-domains.txt'
-          f.write_bytes(f.read_bytes()+b'\nguard-test.invalid\n')
-          m=p/'threat-manifest.json'
-          data=json.loads(m.read_text())
-          data['files'][f.name]={'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()}
-          m.write_text(json.dumps(data))
-          PY
       - name: Build disposable debug APK with exact engine and request hook
         run: |
           chmod +x android/gradlew
-          android/gradlew --no-daemon --console=plain -p android :app:assemblePublicDebug
+          android/gradlew --no-daemon --console=plain -p android :app:testPublicDebugUnitTest :app:assemblePublicDebug
       - name: Start clean emulator
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd cyphra-web-qa -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -memory 3072 -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
@@ -63,32 +50,13 @@ jobs:
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
           adb install android/app/build/outputs/apk/public/debug/app-public-debug.apk
-      - name: Exercise actual packaged GeckoView warning
-        run: |
-          python3 - <<'PY'
-          import sys,time,subprocess
-          from pathlib import Path
-          sys.path.insert(0,'android/tests')
-          from native_ui_smoke import nodes,launch
-          package='org.cyphra.browser.public.debug'
-          out=Path('artifacts');out.mkdir(exist_ok=True)
-          for host in ('guard-test.invalid','sub.guard-test.invalid'):
-            launch(package,'personal','https://'+host+'/')
-            end=time.monotonic()+40
-            while True:
-              tree=nodes()
-              text=' '.join((n.get('text','')+' '+n.get('content-desc','')) for n in tree)
-              if 'Threat blocked' in text or 'Cyphra stopped this connection' in text:break
-              assert time.monotonic()<end,text
-              time.sleep(1)
-            print('PASS native GeckoView warning',host,text[:300])
-            with (out/(host+'.png')).open('wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
-          PY
+      - name: Exercise native copy-clean-link menu and clipboard
+        run: python3 android/tests/native_clean_link.py
       - name: Preserve emulator proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: android-live-web-proof
+          name: android-clean-link-proof
           path: artifacts/*.png
           if-no-files-found: warn
           retention-days: 7

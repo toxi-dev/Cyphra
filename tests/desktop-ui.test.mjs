@@ -17,6 +17,7 @@ const { EDITION } = await import(new URL('modules/edition.sys.mjs', browser));
 const setup = await import(new URL('modules/setup.sys.mjs', browser));
 const appearance = await import(new URL('modules/appearance.sys.mjs', browser));
 const newsPolicy = await import(new URL('modules/news-policy.sys.mjs', browser));
+const cleanLinkPolicy = await import(new URL('modules/clean-link.sys.mjs', browser));
 const home = EDITION.id === 'home';
 const label = home ? 'Home' : EDITION.public ? 'Public' : 'Byte Team';
 const uri = 'resource://cyphra-home/newtab.xhtml';
@@ -157,6 +158,7 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
       events.push('wizard');
     } } },
     'news-policy.sys.mjs': newsPolicy,
+    'clean-link.sys.mjs': cleanLinkPolicy,
     'setup.sys.mjs': setup,
     'appearance.sys.mjs': appearance,
     'privacy.sys.mjs': { Privacy: privacy },
@@ -166,7 +168,7 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
     'ContextualIdentityService.sys.mjs': {},
   };
   if (!migrationAvailable) delete modules['MigrationUtils.sys.mjs'];
-  const scope = { Ci: { nsIFocusManager: { FLAG_NOSCROLL: 1 } }, Services, ChromeUtils: { importESModule: spec => modules[spec.split('/').at(-1)] } };
+  const scope = { Cc:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:v=>events.push(['clipboard',v])})}}, Ci: { nsIFocusManager: { FLAG_NOSCROLL: 1 } }, Services, ChromeUtils: { importESModule: spec => modules[spec.split('/').at(-1)] } };
   for (const name of ['cyphra-ui','settings-ui','tools-ui']) vm.runInNewContext(load('chrome/' + name + '.js'), scope);
   win.CyphraWebProtection = {info:{count:130169,updatedAt:"2026-12-25T10:00:00Z"},update:async()=>({})};
   scope.CyphraSettings.install(win);
@@ -1148,4 +1150,22 @@ test(EDITION.id + '   Home Studio previews locally, applies, cancels and resets 
   assert.equal(prefs.get('cyphra.home.gradient'), '');
   assert.equal(prefs.get('cyphra.home.backgroundColor'), '');
   assert.equal(prefs.get('cyphra.home.spacing'), 'airy');
+});
+
+test(EDITION.id + ' — copy clean link touches clipboard only on explicit click, never on tab changes',t=>{
+  const {win,get,events,selectedBrowser}=desktop(t);
+  const original='https://example.org/a?utm_source=x&item=12%20x&fbclid=z#part';
+  selectedBrowser.currentURI={scheme:'https',host:'example.org',spec:original};
+  get('cyphra-shields').fire('command');
+  assert.deepEqual(events,[]);
+  get('cyphra-copy-clean-link').fire('click');
+  assert.deepEqual(events,[['clipboard','https://example.org/a?item=12%20x#part']]);
+  assert.match(get('cyphra-clean-link-status').textContent,/2 known tracking parameters removed/);
+  assert.equal(selectedBrowser.currentURI.spec,original);
+  selectedBrowser.currentURI={scheme:'https',host:'example.org',spec:'https://example.org/?token=private&gclid=x'};
+  win.gBrowser.tabContainer.dispatchEvent(new Event('TabSelect'));
+  assert.equal(get('cyphra-clean-link-status').textContent,'');
+  get('cyphra-copy-clean-link').fire('click');
+  assert.match(get('cyphra-clean-link-status').textContent,/Not copied/);
+  assert.equal(events.length,1);
 });

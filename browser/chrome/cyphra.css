@@ -289,6 +289,11 @@
   .cyphra-shields-modes button:hover:enabled { color: var(--cy-text) !important; background: var(--cy-overlay) !important; }
   .cyphra-shields-modes button[aria-pressed="true"] { color: var(--cy-text) !important; background: var(--cy-raised) !important; border-color: var(--cy-strong) !important; font-weight: 600 !important; }
   .cyphra-shields-modes button:disabled { opacity: .6 !important; }
+  .cyphra-clean-link { width: 100% !important; color: var(--cy-text) !important; background: var(--cy-raised) !important; border: 1px solid var(--cy-strong) !important; border-radius: 8px !important; cursor: pointer !important; padding: 8px 10px !important; font: inherit !important; }
+  .cyphra-clean-link:hover:enabled { background: var(--cy-overlay) !important; }
+  .cyphra-clean-link:disabled { opacity: .5 !important; cursor: default !important; }
+  .cyphra-clean-link-status { color: var(--cy-muted) !important; font-size: 12px !important; line-height: 1.4 !important; margin: 6px 0 10px !important; }
+  .cyphra-clean-link-status:empty { margin: 0 0 12px !important; }
   .cyphra-shields-description { margin: 8px 0 15px !important; color: var(--cy-muted) !important; font-size: 12px !important; line-height: 1.5 !important; }
 
   .cyphra-shields-stats { margin: 0 !important; padding-top: 12px !important; border-top: 1px solid var(--cy-line) !important; }

@@ -1,3 +1,9 @@
+## 0.8.9
+
+- Copy a website link without known marketing tracking parameters from desktop Shields or Android page/link actions. Android can also share the cleaned link using the OS share sheet.
+- Original URLs, query values, ordering, fragments, and unknown parameters remain untouched. Signed/token-like addresses are declined; existing ordinary copy/share remains available.
+- Cleaning is explicit and local only, with no background requests or navigation rewriting. It does not certify a link as safe or remove every tracking technique.
+
 ## 0.8.8
 
 - Local website threat checker and list freshness status on desktop and Android.

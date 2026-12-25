@@ -98,6 +98,22 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    for host in ('not-guard-test.invalid','guard-test.invalid.safe.invalid'):
     s=visit(host)
     assert 'safe control' in (s.get('text') or ''),s
+   original='https://not-guard-test.invalid:'+str(server.server_port)+'/probe?utm_source=x&item=12%20x&fbclid=y#part'
+   expected=original.replace('utm_source=x&','').replace('&fbclid=y','')
+   d.navigate(original)
+   d.set_context(d.CONTEXT_CHROME)
+   check=d.execute_script('''
+     document.getElementById("cyphra-shields").doCommand();
+     document.getElementById("cyphra-copy-clean-link").click();
+     const t=Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);t.init(null);t.addDataFlavor("text/unicode");
+     Services.clipboard.getData(t,Ci.nsIClipboard.kGlobalClipboard);
+     const data={};t.getTransferData("text/unicode",data);
+     return {copied:data.value.QueryInterface(Ci.nsISupportsString).data,status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};
+   ''')
+   assert check['copied']==expected and check['uri']==original and '2 known tracking parameters removed' in check['status'],check
+   print('PASS native Shields clipboard exactly retains raw query/fragment; navigation unchanged',flush=True)
+   d.execute_script('document.getElementById("cyphra-shields-panel").hidePopup();')
+   d.set_context(d.CONTEXT_CONTENT)
    for host in ('guard-test.invalid','sub.guard-test.invalid'):
     s=visit(host);print('Protected document',s,flush=True)
     assert 'about:blocked' in s['uri'] or ('phishing' in (s.get('text') or '').lower()) or ('deceptive' in (s.get('text') or '').lower()),s

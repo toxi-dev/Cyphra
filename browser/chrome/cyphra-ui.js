@@ -138,6 +138,21 @@ var CyphraUI = (() => {
 
     const explanation = html(doc, 'p', { id: 'cyphra-shields-description', class: 'cyphra-shields-description' });
     content.appendChild(explanation);
+    const cleanButton = html(doc, 'button', {id:'cyphra-copy-clean-link',type:'button',class:'cyphra-clean-link'});
+    cleanButton.textContent = 'Copy link without tracking';
+    cleanButton.setAttribute('title','Remove known marketing identifiers from a copy of this page address');
+    const cleanStatus = html(doc,'p',{id:'cyphra-clean-link-status',class:'cyphra-clean-link-status',role:'status','aria-live':'polite'});
+    const cleanModule = () => ChromeUtils.importESModule('resource://cyphra/modules/clean-link.sys.mjs');
+    let cleanTabURL;
+    cleanButton.addEventListener('click', () => {
+      const result=cleanModule().cleanLink(win.gBrowser.selectedBrowser?.currentURI?.spec);
+      if(!result.url){cleanStatus.textContent=result.status==='sensitive'?'This address may contain a private token or signature. Not copied.':'This address cannot be cleaned.';return;}
+      try{
+        Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(result.url);
+        cleanStatus.textContent=result.removed ? 'Copied · '+result.removed+' known tracking '+(result.removed===1?'parameter':'parameters')+' removed.' : 'Copied · no known tracking parameters found.';
+      }catch{cleanStatus.textContent='Clipboard unavailable. Nothing copied.';}
+    });
+    content.append(cleanButton,cleanStatus);
 
     const stats = html(doc, 'dl', { class: 'cyphra-shields-stats' });
     const counters = {};
@@ -196,6 +211,8 @@ var CyphraUI = (() => {
       const id = browser?.browsingContext?.top?.id;
       const uri = browser?.currentURI;
       const web = uri && ['https', 'http'].includes(uri.scheme);
+      if(cleanTabURL!==uri?.spec){cleanTabURL=uri?.spec;cleanStatus.textContent='';}
+      cleanButton.disabled=!web;
       const api = privacy();
       const hostName = web ? uri.host : 'Current tab';
       if (site.textContent !== hostName) site.textContent = hostName;
@@ -278,6 +295,7 @@ var CyphraUI = (() => {
       win.clearInterval(timer);
       timer = undefined;
       lastBlocks = undefined;
+      cleanStatus.textContent='';
     });
     popup.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); popup.hidePopup(); button.focus(); }

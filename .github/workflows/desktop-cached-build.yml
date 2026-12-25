@@ -1,7 +1,7 @@
-name: Qualified 0.8.8 desktop packages
+name: Qualified 0.8.9 desktop packages
 on:
   push:
-    branches: [web-protection-0.8.8]
+    branches: [clean-link-0.8.9]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/cached-brand"
           case "$GITHUB_REPOSITORY" in
-            toxi-dev/Cyphra-Home) ed=home;asset=Cyphra-Home-0.8.7-win-x64.zip;;
-            toxi-dev/Cyphra) ed=public;asset=Cyphra-Public-0.8.7-win-x64.zip;;
-            toxi-dev/Cyphra-Browser) ed=team;asset=Cyphra-0.8.7-win-x64.zip;;
+            toxi-dev/Cyphra-Home) ed=home;asset=Cyphra-Home-0.8.8-win-x64.zip;;
+            toxi-dev/Cyphra) ed=public;asset=Cyphra-Public-0.8.8-win-x64.zip;;
+            toxi-dev/Cyphra-Browser) ed=team;asset=Cyphra-0.8.8-win-x64.zip;;
             *) exit 1;;
           esac
-          gh release download v0.8.7 -R "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$RUNNER_TEMP/cached-brand"
-          expected=$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v0.8.7 --jq ".assets[]|select(.name==\"$asset\")|.digest")
+          gh release download v0.8.8 -R "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$RUNNER_TEMP/cached-brand"
+          expected=$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v0.8.8 --jq ".assets[]|select(.name==\"$asset\")|.digest")
           test "$expected" = "sha256:$(sha256sum "$RUNNER_TEMP/cached-brand/$asset"|cut -d' ' -f1)"
           python3 - "$RUNNER_TEMP/cached-brand/$asset" "$RUNNER_TEMP/cached-brand/gecko.exe" "$ed" <<'PY'
           import json,hashlib,sys,zipfile
