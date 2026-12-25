@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native local-only web protection smoke; synthetic hosts, never real threat traffic."""
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-import os,json,sys,tempfile,shutil,subprocess,socket,threading,time
+import os,json,sys,tempfile,shutil,subprocess,socket,threading,time,ssl
 from pathlib import Path
 from datetime import datetime,timezone
 from marionette_driver.marionette import Marionette
@@ -13,13 +13,24 @@ class Fixture(BaseHTTPRequestHandler):
  def do_GET(self):
   hits.append(self.headers.get('Host',''));self.send_response(200);self.send_header('Content-Type','text/html');self.end_headers();self.wfile.write(b'<title>Safe loopback control</title><p>safe control</p>')
  def log_message(self,*a):pass
-server=ThreadingHTTPServer(('127.0.0.1',0),Fixture);threading.Thread(target=server.serve_forever,daemon=True).start()
+server=ThreadingHTTPServer(('127.0.0.1',0),Fixture)
 hosts='guard-test.invalid,sub.guard-test.invalid,not-guard-test.invalid,guard-test.invalid.safe.invalid'
 with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
  scratch=Path(name);profile=scratch/'profile';profile.mkdir()
+ # A disposable CA and HTTPS loopback fixture; no installed trust or DNS settings are changed.
+ ca=scratch/'ca.pem';ca_key=scratch/'ca.key';leaf=scratch/'leaf.pem';leaf_key=scratch/'leaf.key';csr=scratch/'leaf.csr'
+ def quiet(cmd):subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
+ quiet(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=Cyphra disposable test CA','-addext','basicConstraints=critical,CA:TRUE','-keyout',str(ca_key),'-out',str(ca)])
+ quiet(['openssl','req','-newkey','rsa:2048','-nodes','-subj','/CN=Cyphra fixture','-keyout',str(leaf_key),'-out',str(csr)])
+ ext=scratch/'leaf.ext';ext.write_text('subjectAltName='+','.join('DNS:'+h for h in hosts.split(','))+'\nextendedKeyUsage=serverAuth\n')
+ quiet(['openssl','x509','-req','-in',str(csr),'-CA',str(ca),'-CAkey',str(ca_key),'-CAcreateserial','-days','1','-extfile',str(ext),'-out',str(leaf)])
+ quiet(['certutil','-N','--empty-password','-d','sql:'+str(profile)])
+ quiet(['certutil','-A','-d','sql:'+str(profile),'-n','Cyphra disposable fixture','-t','CT,,','-i',str(ca)])
+ ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(leaf,leaf_key);server.socket=ctx.wrap_socket(server.socket,server_side=True)
+ threading.Thread(target=server.serve_forever,daemon=True).start()
  app=scratch/'Cyphra';shutil.copytree(stage,app,symlinks=True)
  with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
- (profile/'user.js').write_text(f'user_pref("marionette.port",{port});\nuser_pref("network.dns.localDomains","{hosts}");\nuser_pref("browser.sessionstore.resume_from_crash", false);\n')
+ (profile/'user.js').write_text(f'user_pref("marionette.port",{port});\nuser_pref("network.dns.localDomains","{hosts}");\nuser_pref("browser.sessionstore.resume_from_crash", false);\nuser_pref("cyphra.home.welcomeDismissed", true);\n')
  feed=(app/'runtime/cyphra/browser/filters/threat-domains.txt').read_text()
  (profile/'cyphra-web-threats-v1.json').write_text(json.dumps({'list':feed+'\nguard-test.invalid\n','updatedAt':datetime.now(timezone.utc).isoformat()}))
  env=dict(os.environ,HOME=name,XDG_CONFIG_HOME=name,XDG_CACHE_HOME=name,CYPHRA_MODE='personal',CYPHRA_EDITION=edition,MOZ_CRASHREPORTER_DISABLE='1')
@@ -30,6 +41,36 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    if not p.is_symlink():p.chmod(p.stat().st_mode|0o444|(0o111 if p.is_dir() else 0))
   for p in (profile,*profile.iterdir()):os.chown(p,65534,65534)
   cmd=['runuser','-u','nobody','--']+cmd
+ if edition=='home':
+  # Drive only this isolated virtual display using ordinary keyboard input; never enable developer tools.
+  display=':92';xvfb=subprocess.Popen(['Xvfb',display,'-screen','0','1366x900x24'])
+  env['DISPLAY']=display;time.sleep(1)
+  command=[str(app/'runtime/librewolf'),'-app',str(app/'runtime/browser/application.ini'),'-no-remote','-profile',str(profile)]
+  if os.getuid()==0:command=['runuser','-u','nobody','--']+command
+  with (scratch/'process.log').open('wb') as log:
+   browser=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT)
+   try:
+    time.sleep(6)
+    for h,need in [('not-guard-test.invalid',('safe control',)),('guard-test.invalid',('deceptive','phishing','threat blocked')),('sub.guard-test.invalid',('deceptive','phishing','threat blocked'))]:
+     url=f'https://{h}:{server.server_port}/probe'
+     subprocess.run(['xdotool','key','ctrl+l'],env=env,check=True);subprocess.run(['xdotool','type',url],env=env,check=True);subprocess.run(['xdotool','key','Return'],env=env,check=True)
+     deadline=time.monotonic()+20
+     while True:
+      picture=scratch/'screen.png'
+      subprocess.run(['import','-window','root',str(picture)],env=env,check=True)
+      text=subprocess.check_output(['tesseract',str(picture),'stdout'],stderr=subprocess.DEVNULL,text=True).lower()
+      if any(x in text for x in need):break
+      assert time.monotonic()<deadline,(h,text)
+      time.sleep(1)
+     print('PASS: Home native screenshot',h,text[:260],flush=True)
+     proof=root/'artifacts';proof.mkdir(exist_ok=True);shutil.copyfile(picture,proof/('home-'+h+'.png'))
+    assert not any(h.startswith('guard-test.invalid:') or h.startswith('sub.guard-test.invalid:') for h in hits),hits
+   finally:
+    browser.terminate()
+    try:browser.wait(timeout=10)
+    except subprocess.TimeoutExpired:browser.kill()
+    xvfb.terminate()
+  server.shutdown();sys.exit(0)
  with (scratch/'process.log').open('wb') as log:
   child=subprocess.Popen(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
   d=None
@@ -50,21 +91,12 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    print('Live threat list verified in native Gecko',state()['threat'],flush=True)
    d.set_context(d.CONTEXT_CONTENT)
    def visit(host):
-    try:d.navigate('http://'+host+':'+str(server.server_port)+'/probe')
+    try:d.navigate('https://'+host+':'+str(server.server_port)+'/probe')
     except Exception as exc:print('Navigation result',str(exc)[:160],flush=True)
     time.sleep(.5)
     return d.execute_script('return {uri:document.documentURI,title:document.title,text:document.body?.innerText?.slice(0,600)}')
    for host in ('not-guard-test.invalid','guard-test.invalid.safe.invalid'):
     s=visit(host)
-    if 'about:httpsonlyerror' in s['uri']:
-     # Native HTTPS-only fallback is an explicit action only for this synthetic loopback control.
-     d.execute_script('const b=[...document.querySelectorAll("button")].find(x=>x.textContent.includes("Continue to HTTP"));if(!b)throw Error("Missing native safe control");b.click();')
-     end=time.monotonic()+15
-     while True:
-      s=d.execute_script('return {uri:document.documentURI,title:document.title,text:document.body?.innerText?.slice(0,600)}')
-      if 'safe control' in (s.get('text') or ''):break
-      assert time.monotonic()<end,s
-      time.sleep(.2)
     assert 'safe control' in (s.get('text') or ''),s
    for host in ('guard-test.invalid','sub.guard-test.invalid'):
     s=visit(host);print('Protected document',s,flush=True)
