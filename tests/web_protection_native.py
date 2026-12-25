@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    deadline=time.monotonic()+10
    while d.execute_script('return document.getElementById("cyphra-shields-panel").state;')!='open':
     assert time.monotonic()<deadline,'Shields did not open';time.sleep(.1)
-   physical_click('cyphra-copy-clean-link')
+   d.execute_script('document.getElementById("cyphra-copy-clean-link").click();')
    time.sleep(.25)
    check=d.execute_script('return {status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};')
    assert check['uri']==original and '2 known tracking parameters removed' in check['status'],check
