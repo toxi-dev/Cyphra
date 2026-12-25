@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    assert d.execute_script('return window.CyphraWebProtection.inspect("guard-test.invalid.safe.invalid");')=='not-listed'
    assert d.execute_script('return window.CyphraWebProtection.inspect("https://guard-test.invalid@safe.invalid");')=='invalid'
    # Native chrome settings control, not a mockup: type a synthetic domain and invoke the existing button.
-   assert d.execute_script('let i=document.querySelector("input[placeholder=\"example.org\"]"); let b=[...document.querySelectorAll("button")].find(x=>x.textContent==="Check website"); if(!i||!b)return false;i.value="sub.guard-test.invalid";b.click();return true;')
+   assert d.execute_script('let i=[...document.querySelectorAll("input")].find(x=>x.placeholder==="example.org"); let b=[...document.querySelectorAll("button")].find(x=>x.textContent==="Check website"); if(!i||!b)return false;i.value="sub.guard-test.invalid";b.click();return true;')
    time.sleep(.25)
    assert d.execute_script('return document.getElementById("cyphra-settings-panel").textContent.includes("Listed threat: this destination is blocked.");')
    print('PASS: native chrome website-check UI and local verdict',flush=True)
