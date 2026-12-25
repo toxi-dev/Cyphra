@@ -22,7 +22,7 @@ jobs:
         run: |
           python -m pip install --no-input marionette_driver==3.7.1
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libnss3-tools xvfb xdotool imagemagick tesseract-ocr
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libnss3-tools xvfb xdotool xclip imagemagick tesseract-ocr
       - name: Stage exact pinned native Gecko
         run: python scripts/stage.py linux
       - name: Test live warning with synthetic hosts

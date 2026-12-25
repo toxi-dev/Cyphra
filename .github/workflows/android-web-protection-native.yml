@@ -4,7 +4,7 @@ on:
     branches: [clean-link-0.8.9]
     paths: ['.github/workflows/android-web-protection-native.yml']
 permissions:
-  contents: read
+  contents: write # Read this repository’s unpublished, signed candidate release.
 jobs:
   geckoview:
     runs-on: ubuntu-24.04
@@ -35,10 +35,21 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           printf '%s\n' "$SDK/cmdline-tools/latest/bin" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
           echo no | avdmanager create avd --force --name cyphra-web-qa --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-      - name: Build disposable debug APK with exact engine and request hook
+      - name: Fetch exact signed Android draft candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          chmod +x android/gradlew
-          android/gradlew --no-daemon --console=plain -p android :app:assemblePublicDebug
+          set -eu
+          asset=Cyphra-Public-0.8.9-android-universal.apk
+          for i in $(seq 1 80); do
+            if gh release download android-v0.8.9 -R "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$RUNNER_TEMP" --clobber; then break; fi
+            sleep 7
+          done
+          test -s "$RUNNER_TEMP/$asset"
+          expected=$(gh api repos/"$GITHUB_REPOSITORY"/releases --jq ".[]|select(.tag_name==\"android-v0.8.9\")|.assets[]|select(.name==\"$asset\")|.digest")
+          test "$expected" = "sha256:$(sha256sum "$RUNNER_TEMP/$asset"|cut -d' ' -f1)"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/$asset" | grep -q 'Signer #1 certificate SHA-256 digest: 863ccbe9a629c088b8a1524e56d33c6e7008520af19b40dce4b0ddf12a5522b5'
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/$asset" | grep -q "name='org.cyphra.browser.public' versionCode='22' versionName='0.8.9'"
       - name: Start clean emulator
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd cyphra-web-qa -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -memory 3072 -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
@@ -49,7 +60,7 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
-          adb install android/app/build/outputs/apk/public/debug/app-public-debug.apk
+          adb install "$RUNNER_TEMP/Cyphra-Public-0.8.9-android-universal.apk"
       - name: Exercise native copy-clean-link menu and clipboard
         run: python3 android/tests/native_clean_link.py
       - name: Preserve emulator proof

@@ -12,7 +12,7 @@ server=ThreadingHTTPServer(('127.0.0.1',8765),Fixture);threading.Thread(target=s
 adb('reverse','tcp:8765','tcp:8765')
 original='http://localhost:8765/a?utm_source=x&item=12%20x&fbclid=y#part'
 expected='http://localhost:8765/a?item=12%20x#part'
-package='org.cyphra.browser.public.debug'
+package='org.cyphra.browser.public'
 launch(package,'personal',original)
 def address():
  return next((n.get('text') for n in nodes() if n.get('content-desc')=='Address and search'),None)

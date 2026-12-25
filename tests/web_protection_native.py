@@ -71,6 +71,9 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
     except subprocess.TimeoutExpired:browser.kill()
     xvfb.terminate()
   server.shutdown();sys.exit(0)
+ # Real X11 clipboard needs a real display, not Gecko's headless clipboard stub.
+ display=':93';native_display=subprocess.Popen(['Xvfb',display,'-screen','0','1366x900x24']);env['DISPLAY']=display;time.sleep(1)
+ cmd=[arg for arg in cmd if arg!='-headless']
  with (scratch/'process.log').open('wb') as log:
   child=subprocess.Popen(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
   d=None
@@ -102,15 +105,17 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    expected=original.replace('utm_source=x&','').replace('&fbclid=y','')
    d.navigate(original)
    d.set_context(d.CONTEXT_CHROME)
+   d.execute_script('document.getElementById("cyphra-shields").doCommand();')
+   deadline=time.monotonic()+10
+   while d.execute_script('return document.getElementById("cyphra-shields-panel").state;')!='open':
+    assert time.monotonic()<deadline,'Shields did not open';time.sleep(.1)
    check=d.execute_script('''
-     document.getElementById("cyphra-shields").doCommand();
      document.getElementById("cyphra-copy-clean-link").click();
-     const t=Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);t.init(null);t.addDataFlavor("text/unicode");
-     Services.clipboard.getData(t,Ci.nsIClipboard.kGlobalClipboard);
-     const data={};t.getTransferData("text/unicode",data);
-     return {copied:data.value.QueryInterface(Ci.nsISupportsString).data,status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};
+     return {status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};
    ''')
-   assert check['copied']==expected and check['uri']==original and '2 known tracking parameters removed' in check['status'],check
+   assert check['uri']==original and '2 known tracking parameters removed' in check['status'],check
+   copied=subprocess.check_output(['xclip','-selection','clipboard','-o'],env=env,timeout=10).decode()
+   assert copied==expected,(copied,expected)
    print('PASS native Shields clipboard exactly retains raw query/fragment; navigation unchanged',flush=True)
    d.execute_script('document.getElementById("cyphra-shields-panel").hidePopup();')
    d.set_context(d.CONTEXT_CONTENT)
@@ -145,4 +150,5 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    child.terminate()
    try:child.wait(timeout=10)
    except subprocess.TimeoutExpired:child.kill()
+   native_display.terminate()
 server.shutdown()
