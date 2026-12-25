@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
  feed=(app/'runtime/cyphra/browser/filters/threat-domains.txt').read_text()
  (profile/'cyphra-web-threats-v1.json').write_text(json.dumps({'list':feed+'\nguard-test.invalid\n','updatedAt':datetime.now(timezone.utc).isoformat()}))
  env=dict(os.environ,HOME=name,XDG_CONFIG_HOME=name,XDG_CACHE_HOME=name,CYPHRA_MODE='personal',CYPHRA_EDITION=edition,MOZ_CRASHREPORTER_DISABLE='1')
- cmd=[str(app/'runtime/librewolf'),'-headless','-no-remote','-profile',str(profile),'--marionette','-remote-allow-system-access']
+ cmd=[str(app/'runtime/librewolf'),'-app',str(app/'runtime/browser/application.ini'),'-headless','-no-remote','-profile',str(profile),'--marionette','-remote-allow-system-access']
  if os.getuid()==0:
   scratch.chmod(0o755)
   for p in app.rglob('*'):
@@ -55,12 +55,36 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
     time.sleep(.5)
     return d.execute_script('return {uri:document.documentURI,title:document.title,text:document.body?.innerText?.slice(0,600)}')
    for host in ('not-guard-test.invalid','guard-test.invalid.safe.invalid'):
-    s=visit(host);assert 'safe control' in s.get('text',''),s
+    s=visit(host)
+    if 'about:httpsonlyerror' in s['uri']:
+     # Native HTTPS-only fallback is an explicit action only for this synthetic loopback control.
+     d.execute_script('const b=[...document.querySelectorAll("button")].find(x=>x.textContent.includes("Continue to HTTP"));if(!b)throw Error("Missing native safe control");b.click();')
+     end=time.monotonic()+15
+     while True:
+      s=d.execute_script('return {uri:document.documentURI,title:document.title,text:document.body?.innerText?.slice(0,600)}')
+      if 'safe control' in (s.get('text') or ''):break
+      assert time.monotonic()<end,s
+      time.sleep(.2)
+    assert 'safe control' in (s.get('text') or ''),s
    for host in ('guard-test.invalid','sub.guard-test.invalid'):
     s=visit(host);print('Protected document',s,flush=True)
     assert 'about:blocked' in s['uri'] or ('phishing' in (s.get('text') or '').lower()) or ('deceptive' in (s.get('text') or '').lower()),s
+   d.set_context(d.CONTEXT_CHROME)
+   before=set(d.window_handles)
+   d.execute_script('OpenBrowserWindow({private:true});')
+   end=time.monotonic()+15
+   while not (set(d.window_handles)-before):
+    assert time.monotonic()<end,'Private window did not open';time.sleep(.2)
+   d.switch_to_window(next(iter(set(d.window_handles)-before)))
+   d.set_context(d.CONTEXT_CONTENT)
+   private=visit('guard-test.invalid')
+   assert 'about:blocked' in private['uri'] or ('phishing' in (private.get('text') or '').lower()) or ('deceptive' in (private.get('text') or '').lower()),private
+   print('PASS: private window protected',flush=True)
    assert not any(h.startswith('guard-test.invalid:') or h.startswith('sub.guard-test.invalid:') for h in hits),hits
    print('PASS: native Gecko warning rendered; blocked traffic never reached loopback; safe controls passed.',flush=True)
+  except Exception:
+   print((scratch/'process.log').read_text(errors='replace')[-3000:],flush=True)
+   raise
   finally:
    if d:
     try:d.delete_session()
