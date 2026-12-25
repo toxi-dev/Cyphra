@@ -9,7 +9,7 @@ function canonicalHost(value) {
 function domain(value) {
   if(typeof value!=='string'||value.length>253||!value||/[\s:/@?#%\\\[\]]/.test(value))return '';
   try {
-    return canonicalHost(new URL('https://'+value.replace(/\.$/,'')+'/').hostname);
+    return canonicalHost(new URL('https://'+value+'/').hostname);
   }catch{return '';}
 }
 function publicSuffixList(text) {
@@ -48,7 +48,7 @@ function match(set,url){
 // Only parse user-entered text locally; never perform a request or store it.
 function inspect(set, input){
  if(typeof input!=='string'||input.length>2048)return 'invalid';
- const value=input.trim();if(!value||/\s/.test(value))return 'invalid';
+ const value=input.trim();if(!value||/[\s\\]/.test(value))return 'invalid';
  try {
    const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'https://'+value);
    if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!domain(url.hostname))return 'invalid';
