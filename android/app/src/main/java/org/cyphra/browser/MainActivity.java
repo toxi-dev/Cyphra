@@ -1766,6 +1766,13 @@ public abstract class MainActivity extends Activity {
             boolean sent=engine.requestThreatUpdate(ok->{update.setEnabled(true);status.setText(ok?engine.threatListStatus():"Update failed. Previous list remains active.");});
             if(!sent){update.setEnabled(true);status.setText("An update is already running or protection is starting.");}
         });
+        EditText check=input("Website address (example.org)");check.setSingleLine(true);check.setSaveEnabled(false);check.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);check.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});body.addView(check);
+        TextView verdict=text("Local check only. No website is visited.",14,TEXT);body.addView(verdict);
+        row(body,"Check website","Compare against the list on this device",()->{
+            if(engine==null||!engine.inspectThreat(check.getText().toString(),value->{
+                switch(value){case "listed":verdict.setText("Listed threat: this destination is blocked.");break;case "not-listed":verdict.setText("Not listed. This is not a guarantee of safety.");break;case "invalid":verdict.setText("Enter a valid HTTP(S) website without credentials.");break;default:verdict.setText("Protection is unavailable. Try again.");}
+            }))verdict.setText("Protection is starting or a check is running.");
+        });
         row(body,"Threat intelligence source","CERT Polska Warning List · No affiliation. Visited URLs are not sent to the provider.",null);
         dialog("Live web protection",body);
     }

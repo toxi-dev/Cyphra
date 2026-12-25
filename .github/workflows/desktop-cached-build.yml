@@ -1,0 +1,66 @@
+name: Qualified 0.8.8 desktop packages
+on:
+  push:
+    branches: [web-protection-0.8.8]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - name: Install Debian native build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates git python3 gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 nsis xz-utils gh
+          makensis -VERSION
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify unchanged edition resource executable from previous exact release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cached-brand"
+          case "$GITHUB_REPOSITORY" in
+            toxi-dev/Cyphra-Home) ed=home;asset=Cyphra-Home-0.8.7-win-x64.zip;;
+            toxi-dev/Cyphra) ed=public;asset=Cyphra-Public-0.8.7-win-x64.zip;;
+            toxi-dev/Cyphra-Browser) ed=team;asset=Cyphra-0.8.7-win-x64.zip;;
+            *) exit 1;;
+          esac
+          gh release download v0.8.7 -R "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$RUNNER_TEMP/cached-brand"
+          expected=$(gh api repos/"$GITHUB_REPOSITORY"/releases/tags/v0.8.7 --jq ".assets[]|select(.name==\"$asset\")|.digest")
+          test "$expected" = "sha256:$(sha256sum "$RUNNER_TEMP/cached-brand/$asset"|cut -d' ' -f1)"
+          python3 - "$RUNNER_TEMP/cached-brand/$asset" "$RUNNER_TEMP/cached-brand/gecko.exe" "$ed" <<'PY'
+          import json,hashlib,sys,zipfile
+          from pathlib import Path
+          archive,target,e=sys.argv[1:]
+          pin=json.loads(Path('tools-lock.json').read_text())['windowsResourceCache']
+          with zipfile.ZipFile(archive) as z:
+              files=[n for n in z.namelist() if n.endswith('/runtime/librewolf.exe') or n=='runtime/librewolf.exe']
+              assert len(files)==1
+              data=z.read(files[0])
+              assert hashlib.sha256(data).hexdigest()==pin['brandedSha256'][e]
+              Path(target).write_bytes(data)
+          PY
+          echo "CYPHRA_BRANDED_ENGINE=$RUNNER_TEMP/cached-brand/gecko.exe" >> "$GITHUB_ENV"
+      - name: Build exact Windows installer and portable
+        run: |
+          python3 scripts/stage.py windows
+          python3 scripts/build-windows.py
+      - name: Build exact Linux and corresponding source
+        run: |
+          python3 scripts/stage.py linux
+          python3 scripts/build-linux.py
+          python3 scripts/build-source.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qualified-desktop
+          path: |
+            dist/**/*.exe
+            dist/**/*.zip
+            dist/**/*.tar.gz
+            dist/**/*.sha256
+          if-no-files-found: error
+          retention-days: 7

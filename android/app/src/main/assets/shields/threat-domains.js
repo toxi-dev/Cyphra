@@ -1,12 +1,15 @@
 /* Local malicious-domain matching. Source: CERT Polska Warning List; independent, no endorsement. */
 const ThreatDomains = (() => {
 const SOURCE='https://hole.cert.pl/domains/v2/domains.txt', LIMIT=16*1024*1024;
+function canonicalHost(value) {
+  const host=value.toLowerCase().replace(/\.$/,'');
+  if(host.length>253||!host.includes('.')||/^[\d.]+$/.test(host)||!host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))return '';
+  return host;
+}
 function domain(value) {
   if(typeof value!=='string'||value.length>253||!value||/[\s:/@?#%\\\[\]]/.test(value))return '';
   try {
-    const host=new URL('https://'+value.replace(/\.$/,'')+'/').hostname.toLowerCase();
-    if(host.length>253||!host.includes('.')||/^[\d.]+$/.test(host)||!host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))return '';
-    return host;
+    return canonicalHost(new URL('https://'+value.replace(/\.$/,'')+'/').hostname);
   }catch{return '';}
 }
 function publicSuffixList(text) {
@@ -39,8 +42,18 @@ function parse(text,isPublicSuffix,min=10000){
 function match(set,url){
   try{
     const u=new URL(url);if(!['http:','https:','ws:','wss:'].includes(u.protocol))return '';
-    let h=domain(u.hostname); while(h.includes('.')){if(set.has(h))return h;h=h.slice(h.indexOf('.')+1);}
+    let h=canonicalHost(u.hostname); while(h.includes('.')){if(set.has(h))return h;h=h.slice(h.indexOf('.')+1);}
   }catch{}return '';
+}
+// Only parse user-entered text locally; never perform a request or store it.
+function inspect(set, input){
+ if(typeof input!=='string'||input.length>2048)return 'invalid';
+ const value=input.trim();if(!value||/\s/.test(value))return 'invalid';
+ try {
+   const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'https://'+value);
+   if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!domain(url.hostname))return 'invalid';
+   return match(set,url.href)?'listed':'not-listed';
+ }catch{return 'invalid';}
 }
 async function download(fetcher=fetch){
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000);
@@ -53,6 +66,6 @@ async function download(fetcher=fetch){
     return text+dec.decode();
   }finally{clearTimeout(timer);}
 }
-return Object.freeze({SOURCE,LIMIT,domain,publicSuffixList,parse,match,download});
+return Object.freeze({SOURCE,LIMIT,domain,publicSuffixList,parse,match,inspect,download});
 })();
 

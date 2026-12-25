@@ -65,9 +65,19 @@ public final class Engine {
     private final RuntimeShutdown shutdown;
     private int rules;
     private String webWarningURL="", threatUpdatedAt="";
-    private int threatCount, threatRequestId;
+    private int threatCount, threatRequestId, inspectRequestId;
+    private java.util.function.Consumer<String> inspectCallback;
+    public boolean inspectThreat(String input,java.util.function.Consumer<String> result){
+        if(!extensionReady||port==null||inspectCallback!=null||input.length()>2048)return false;
+        int id=++inspectRequestId;inspectCallback=result;
+        try{JSONObject request=new JSONObject();request.put("type","inspect-threat");request.put("requestId",id);request.put("input",input);port.postMessage(request);}
+        catch(JSONException|RuntimeException ex){completeInspect("unavailable");}
+        ui.postDelayed(()->{if(inspectRequestId==id)completeInspect("unavailable");},5000);return true;
+    }
+    private void completeInspect(String result){java.util.function.Consumer<String> callback=inspectCallback;inspectCallback=null;if(callback!=null)callback.accept(result);}
+
     private java.util.function.Consumer<Boolean> threatUpdate;
-    public String threatListStatus(){return threatCount>0?String.format(java.util.Locale.US,"%,d known domains · %s",threatCount,threatUpdatedAt.substring(0,10)):"Web protection is still starting.";}
+    public String threatListStatus(){return threatCount>0?String.format(java.util.Locale.US,"%,d known domains · %s",threatCount,threatUpdatedAt.substring(0,10))+(java.time.Duration.between(java.time.Instant.parse(threatUpdatedAt),java.time.Instant.now()).toDays()>7?" · Update recommended":" · Within 7 days"):"Web protection is still starting.";}
     private boolean readThreatState(JSONObject message){
         int count=message.optInt("threatCount");String date=message.optString("threatUpdatedAt");
         if(count<10000||count>400000||date.length()<10||date.length()>40)return false;
@@ -345,6 +355,11 @@ public final class Engine {
                             if(!warning.matches("moz-extension://[a-fA-F0-9-]{36}/web-protection-blocked\\.html")||!readThreatState(message)){fail("The live web protection list is invalid.");return;}
                             webWarningURL=warning;
                             rules=message.optInt("rules");updatedAt=message.optString("updatedAt");extensionReady=true;verifyPreferences();break;
+                        case "inspect-threat-result":
+                            if(message.optInt("requestId")==inspectRequestId&&inspectCallback!=null){
+                                String result=message.optString("result");
+                                completeInspect(java.util.Arrays.asList("listed","not-listed","invalid","unavailable").contains(result)?result:"unavailable");
+                            }break;
                         case "threat-update-result":
                             if(message.optInt("requestId")==threatRequestId&&threatUpdate!=null)
                                 completeThreatUpdate(message.optBoolean("ok")&&readThreatState(message));
@@ -363,7 +378,7 @@ public final class Engine {
                     }
                 }
                 @Override public void onDisconnect(WebExtension.Port p){if(p==port){
-                    port=null;extensionReady=false;completeFilterUpdate(false);completeThreatUpdate(false);
+                    port=null;extensionReady=false;completeFilterUpdate(false);completeThreatUpdate(false);completeInspect("unavailable");
                     // Gecko intentionally reloads the extension when granting its
                     // private-browsing permission. Browsing is still gated here.
                     if(ready&&!closing)fail("The request blocker disconnected. Restart Cyphra to restore protection.");

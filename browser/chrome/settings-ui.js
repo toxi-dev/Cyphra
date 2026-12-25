@@ -598,7 +598,7 @@ var CyphraSettings = (() => {
     privacy.append(element('h3', {}, 'Live web protection'));
     privacy.append(element('p', {}, 'On by default. Blocks known phishing domains and their subdomains before requests, independently of ad-block exceptions. Threat data stays on this device. Source: CERT Polska Warning List (independent, not affiliated).'));
     const threatStatus = element('p', {role:'status'});
-    const showThreatStatus = () => { const i = win.CyphraWebProtection.info; threatStatus.textContent = i.count.toLocaleString() + ' known threat domains · ' + i.updatedAt.slice(0,10); };
+    const showThreatStatus = () => { const i = win.CyphraWebProtection.info; threatStatus.textContent = i.count.toLocaleString() + ' known threat domains · ' + i.updatedAt.slice(0,10) + (Date.now()-Date.parse(i.updatedAt)>7*86400000?' · List over 7 days old; update recommended':' · List current (within 7 days)'); };
     showThreatStatus(); privacy.append(threatStatus);
     const threatUpdate = button(privacy, 'Update threat list', async () => {
       if (isPrivate()) { threatStatus.textContent = 'Update from a normal window.'; return; }
@@ -607,6 +607,11 @@ var CyphraSettings = (() => {
       catch (error) { threatStatus.textContent = error.message; }
       finally { threatUpdate.disabled = false; }
     });
+    const inspectInput = field(privacy, 'Check a website locally', {type:'text', autocomplete:'off', placeholder:'example.org',maxlength:'2048'});
+    const inspectStatus=element('p',{role:'status'}); privacy.append(inspectStatus);
+    const messages={listed:'Listed threat: this destination is blocked.', 'not-listed':'Not listed. This is not a guarantee of safety.', invalid:'Enter a valid website address without credentials.',unavailable:'Protection is still starting.'};
+    button(privacy,'Check website',()=>{inspectStatus.textContent=messages[win.CyphraWebProtection.inspect(inspectInput.value)];});
+    privacy.append(element('p', {}, 'The check runs only on this device. Nothing is visited or sent to the list provider.'));
     privacy.append(element('p', {}, everyday ? 'Ad and tracker blocking, Global Privacy Control and HTTPS upgrades are already on. Manage your history and site permissions here.' : 'Telemetry deny rules remain active in both profiles. Cyphra Shields and native tracking protection work alongside Global Privacy Control and HTTPS upgrades.'));
     checkbox(privacy, 'Keep browsing history', 'places.history.enabled');
     if (!everyday) {

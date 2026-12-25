@@ -1,3 +1,9 @@
+## 0.8.8
+
+- Local website threat checker and list freshness status on desktop and Android.
+- Avoid duplicate URL parsing on every known-domain request check; no visited-host cache.
+- Both Android package namespaces remain supported.
+
 # Changelog
 
 ## 0.7.3 — 21 October 2026

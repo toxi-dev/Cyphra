@@ -45,6 +45,7 @@ export const WebProtection=Object.freeze({
  },
  get info(){return {ready,count:active.size,updatedAt};},
  match(url){return ThreatDomains.match(active,url);},
+ inspect(input){return ready?ThreatDomains.inspect(active,input):"unavailable";},
  isActiveFeedRequest(url,method){return request&&method==='GET'&&url===ThreatDomains.SOURCE;},
  async update({isPrivate=false}={}){
    if(isPrivate)throw Error('Update threat lists from a normal window.');

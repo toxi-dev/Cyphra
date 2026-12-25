@@ -372,6 +372,10 @@ async function start() {
   nativePort = browser.runtime.connectNative('cyphra');
   nativePort.onDisconnect.addListener(() => { ready = false; });
   nativePort.onMessage.addListener(message => {
+    if(message?.type==='inspect-threat'){
+      if(!Number.isSafeInteger(message.requestId)||message.requestId<1)return;
+      nativePort.postMessage({type:'inspect-threat-result',requestId:message.requestId,result:ready?ThreatDomains.inspect(threats,message.input):'unavailable'});return;
+    }
     if (message?.type === 'refresh-threat-list') {
       if(!Number.isSafeInteger(message.requestId)||message.requestId<1)return;
       const requestId=message.requestId,destination=nativePort;

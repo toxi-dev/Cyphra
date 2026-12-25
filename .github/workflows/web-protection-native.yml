@@ -1,7 +1,7 @@
 name: Live web protection native qualification
 on:
   push:
-    branches: [web-protection-0.8.7]
+    branches: [web-protection-0.8.8]
 permissions:
   contents: read
 jobs:

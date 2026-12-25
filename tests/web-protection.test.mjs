@@ -14,3 +14,5 @@ assert(!fake.has('co.uk'));assert(!fake.has('foo.ck'));assert(fake.has('www.ck')
 assert.throws(()=>T.parse('<html>bad</html>',p));
 });
 test('IDN and malformed authority',()=>{const s=T.parse('bücher.example\nphish.example',p,2);assert.equal(T.match(s,'https://xn--bcher-kva.example/'),'xn--bcher-kva.example');assert.equal(T.domain('phish.example/a'),'');assert.equal(T.domain('phish.example:443'),'');assert.equal(T.match(s,'https://phish.example@safe.example/'),'')});
+
+test('local inspection refuses ambiguous input and never claims safe',()=>{const set=new Set(['bad.example']); assert.equal(T.inspect(set,'bad.example'),'listed');assert.equal(T.inspect(set,'https://sub.bad.example/path'),'listed');assert.equal(T.inspect(set,'bad.example.safe.example'),'not-listed');assert.equal(T.inspect(set,'https://bad.example@safe.example'),'invalid');assert.equal(T.inspect(set,'file:///etc/passwd'),'invalid');assert.equal(T.inspect(set,'bad example'),'invalid');});
