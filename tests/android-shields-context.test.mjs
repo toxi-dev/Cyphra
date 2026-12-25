@@ -217,3 +217,36 @@ test('manual Android refresh applies both lists, persists and preserves old rule
   reopened.navigate(site);await reopened.commit(site);
   assert.equal(reopened.request(marker,site).cancel,true);
 });
+test('live threat protection cancels before transport and survives malformed refresh, independently of exceptions',async()=>{
+  const base=fs.readFileSync(new URL('filters/threat-domains.txt',assets),'utf8');
+  const snapshot={list:base+'\nguard-test.invalid\n',updatedAt:new Date().toISOString()};
+  const storage={'cyphra-threat-list-v1':snapshot};
+  const source='https://hole.cert.pl/domains/v2/domains.txt';
+  const feeds={[source]:{text:'<html>not a list</html>',status:200}};
+  const h=await harness({work:false,disabledHosts:['guard-test.invalid'],filterStorage:storage,filterFeeds:feeds});
+  const ready=h.events.find(v=>v.type==='ready');
+  assert.ok(ready.threatCount>100000);
+  assert.equal(h.navigate('https://guard-test.invalid/').redirectUrl,'moz-extension://fixture/web-protection-blocked.html');
+  assert.equal(h.navigate('https://sub.guard-test.invalid/').redirectUrl,'moz-extension://fixture/web-protection-blocked.html');
+  assert.equal(h.navigate('https://not-guard-test.invalid/').redirectUrl,undefined);
+  assert.equal(h.navigate('https://guard-test.invalid.safe.invalid/').redirectUrl,undefined);
+  assert.equal(h.request('https://guard-test.invalid/','https://safe.invalid/','script').cancel,true);
+  assert.equal(h.request('wss://guard-test.invalid/','https://safe.invalid/','websocket').cancel,true);
+  h.listeners.native({type:'refresh-threat-list',requestId:101});
+  let end=Date.now()+5000;
+  while(!h.events.some(v=>v.type==='threat-update-result'&&v.requestId===101)){
+    assert.ok(Date.now()<end);await new Promise(r=>setImmediate(r));
+  }
+  assert.equal(h.events.find(v=>v.requestId===101).ok,false);
+  assert.equal(h.navigate('https://guard-test.invalid/').redirectUrl,'moz-extension://fixture/web-protection-blocked.html');
+  assert.deepEqual(storage['cyphra-threat-list-v1'],snapshot);
+  feeds[source]={text:base+'\nguard-replacement.invalid\n',status:200};
+  h.listeners.native({type:'refresh-threat-list',requestId:102});
+  end=Date.now()+5000;
+  while(!h.events.some(v=>v.type==='threat-update-result'&&v.requestId===102)){
+    assert.ok(Date.now()<end);await new Promise(r=>setImmediate(r));
+  }
+  assert.equal(h.events.find(v=>v.requestId===102).ok,true);
+  assert.equal(h.navigate('https://guard-test.invalid/').redirectUrl,undefined);
+  assert.equal(h.navigate('https://guard-replacement.invalid/').redirectUrl,'moz-extension://fixture/web-protection-blocked.html');
+});

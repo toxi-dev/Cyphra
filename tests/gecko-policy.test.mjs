@@ -209,6 +209,7 @@ function mockGecko() {
     '@mozilla.org/security/hash;1': () => ({
       init() { this.hash = crypto.createHash('sha256'); },
       updateFromStream(input) { this.hash.update(input.data); },
+      update(bytes,length) { this.hash.update(Buffer.from(bytes).subarray(0,length)); },
       finish() { return this.hash.digest('latin1'); },
     }),
     '@mozilla.org/binaryinputstream;1': () => ({

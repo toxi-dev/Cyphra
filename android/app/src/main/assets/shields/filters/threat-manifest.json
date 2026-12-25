@@ -1,0 +1,14 @@
+{
+  "updatedAt": "2026-12-25T11:15:02.498933+00:00",
+  "source": "https://hole.cert.pl/domains/v2/domains.txt",
+  "files": {
+    "threat-domains.txt": {
+      "bytes": 2741216,
+      "sha256": "5d5207327d0294f40cf704874c9a0f861cd88390ef11bab2c1fddb2ddf626170"
+    },
+    "threat-public-suffix.dat": {
+      "bytes": 355944,
+      "sha256": "1e517643606d13f3eff2f0b10e76e2617a257784f0737cd1e75e11134b6b52c7"
+    }
+  }
+}

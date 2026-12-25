@@ -3,6 +3,7 @@
 
 // This privileged module is loaded before browser windows. Filter downloads are
 // manual, from two fixed sources. No scriptlet injection, reporting, or URL history.
+import { WebProtection } from './web-protection.sys.mjs';
 import { isSyncRequest } from './sync-policy.sys.mjs';
 import { downloadFilterList } from './shields-list-download.sys.mjs';
 import { createRefreshCache, refreshCacheKey } from './shields-refresh-cache.sys.mjs';
@@ -457,6 +458,14 @@ export const Privacy = (() => {
         const url = channel.URI.spec;
         const target = networkURL(url);
         const type = requestType(loadInfo.externalContentPolicyType);
+        // Malicious-domain denials precede all per-site ad-block exceptions.
+        const threat = WebProtection.match(url);
+        if (threat) {
+          seenChannels.add(channel);
+          channel.cancel(type === 'main_frame' ? (env.Cr.NS_ERROR_PHISHING_URI || env.Cr.NS_ERROR_ABORT) : env.Cr.NS_ERROR_ABORT);
+          // No browsing history or URL is sent to the list provider.
+          return;
+        }
         // A navigating main document is its own site. Subframes and their
         // resources use the root document, never their iframe's own referrer.
         let topURL = type === 'main_frame' ? url : root?.currentWindowGlobal?.documentURI?.spec || '';

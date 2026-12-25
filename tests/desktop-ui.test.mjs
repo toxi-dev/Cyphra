@@ -168,6 +168,7 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
   if (!migrationAvailable) delete modules['MigrationUtils.sys.mjs'];
   const scope = { Ci: { nsIFocusManager: { FLAG_NOSCROLL: 1 } }, Services, ChromeUtils: { importESModule: spec => modules[spec.split('/').at(-1)] } };
   for (const name of ['cyphra-ui','settings-ui','tools-ui']) vm.runInNewContext(load('chrome/' + name + '.js'), scope);
+  win.CyphraWebProtection = {info:{count:130169,updatedAt:"2026-12-25T10:00:00Z"},update:async()=>({})};
   scope.CyphraSettings.install(win);
   scope.CyphraUI.install(win);
   scope.CyphraTools.install(win);

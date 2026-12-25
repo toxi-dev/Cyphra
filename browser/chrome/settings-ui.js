@@ -595,6 +595,18 @@ var CyphraSettings = (() => {
       finally { refreshFilters.disabled = false; }
     });
     refreshFilters.id = 'cyphra-update-filters';
+    privacy.append(element('h3', {}, 'Live web protection'));
+    privacy.append(element('p', {}, 'On by default. Blocks known phishing domains and their subdomains before requests, independently of ad-block exceptions. Threat data stays on this device. Source: CERT Polska Warning List (independent, not affiliated).'));
+    const threatStatus = element('p', {role:'status'});
+    const showThreatStatus = () => { const i = win.CyphraWebProtection.info; threatStatus.textContent = i.count.toLocaleString() + ' known threat domains · ' + i.updatedAt.slice(0,10); };
+    showThreatStatus(); privacy.append(threatStatus);
+    const threatUpdate = button(privacy, 'Update threat list', async () => {
+      if (isPrivate()) { threatStatus.textContent = 'Update from a normal window.'; return; }
+      threatUpdate.disabled = true; threatStatus.textContent = 'Checking the threat list…';
+      try { await win.CyphraWebProtection.update({isPrivate:isPrivate()}); showThreatStatus(); }
+      catch (error) { threatStatus.textContent = error.message; }
+      finally { threatUpdate.disabled = false; }
+    });
     privacy.append(element('p', {}, everyday ? 'Ad and tracker blocking, Global Privacy Control and HTTPS upgrades are already on. Manage your history and site permissions here.' : 'Telemetry deny rules remain active in both profiles. Cyphra Shields and native tracking protection work alongside Global Privacy Control and HTTPS upgrades.'));
     checkbox(privacy, 'Keep browsing history', 'places.history.enabled');
     if (!everyday) {

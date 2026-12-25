@@ -32,7 +32,10 @@
     const { Modes } = ChromeUtils.importESModule('resource://cyphra/modules/modes.sys.mjs');
     Modes.start();
     const { Privacy } = ChromeUtils.importESModule('resource://cyphra/modules/privacy.sys.mjs');
+    const { WebProtection } = ChromeUtils.importESModule('resource://cyphra/modules/web-protection.sys.mjs');
+    WebProtection.start(cyphraRoot);
     Privacy.start(cyphraRoot);
+    Privacy.addBackgroundPolicy(WebProtection.isActiveFeedRequest);
     const { News } = ChromeUtils.importESModule('resource://cyphra/modules/news.sys.mjs');
     const { GitHubUpdates, isActiveUpdateRequest } = ChromeUtils.importESModule('resource://cyphra/modules/github-updates.sys.mjs');
     Privacy.addBackgroundPolicy((url, method) => News.isActiveFeedRequest(url, method));
@@ -63,6 +66,7 @@
       if (win.document.getElementById('cyphra-rail')) return;
       win.document.documentElement.setAttribute('cyphra-version', '@@CYPHRA_VERSION@@');
       win.CyphraPrivacy = Privacy;
+      win.CyphraWebProtection = WebProtection;
       win.CyphraModes = Modes;
       win.CyphraEdition = EDITION;
       win.document.documentElement.setAttribute('cyphra-mode', Modes.info().mode);

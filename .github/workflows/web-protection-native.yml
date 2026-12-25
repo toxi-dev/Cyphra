@@ -1,0 +1,40 @@
+name: Live web protection native qualification
+on:
+  push:
+    branches: [web-protection-0.8.7]
+permissions:
+  contents: read
+jobs:
+  gecko-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+      - name: Install native test tools
+        run: |
+          python -m pip install --no-input marionette_driver==3.7.1
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libdbus-glib-1-2 libasound2t64
+      - name: Stage exact pinned native Gecko
+        run: python scripts/stage.py linux
+      - name: Test live warning with synthetic hosts
+        run: python tests/web_protection_native.py
+      - name: Test actual packaged Android extension hooks
+        run: node --test tests/android-shields-context.test.mjs tests/web-protection.test.mjs
+      - name: Build Linux package only after test success
+        run: python scripts/build-linux.py
+      - name: Preserve qualified Linux release package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qualified-linux
+          path: dist/**/*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7

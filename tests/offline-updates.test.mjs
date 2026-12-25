@@ -139,6 +139,7 @@ async function panel(t, { os = 'WINNT', version = '0.7.3', isPrivate = false, fa
   globalThis.IOUtils = disk;
   t.after(() => { delete globalThis.IOUtils; });
   vm.runInNewContext(settings, scope);
+  win.CyphraWebProtection = {info:{count:130169,updatedAt:"2026-12-25T10:00:00Z"},update:async()=>({})};
   scope.CyphraSettings.install(win);
   win.CyphraSettings.open(create());
   get('cyphra-settings-tab-updates').click();

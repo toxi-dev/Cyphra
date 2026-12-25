@@ -20,6 +20,28 @@ const STRICT_TYPES = new Set(['script', 'sub_frame', 'object', 'ping', 'beacon',
 const tabs = new Map();
 const previousTabs = new Map();
 let engine = null;
+let threats=new Set(), threatPSL, threatUpdatedAt='';
+let threatRefreshing=false;
+const THREAT_CACHE='cyphra-threat-list-v1';
+async function startThreats(){
+  const m=await (await fetch(browser.runtime.getURL('filters/threat-manifest.json'))).json();
+  const dec=new TextDecoder('utf-8',{fatal:true});
+  const get=async name=>dec.decode(await checkedFile('filters/'+name,m.files[name].bytes,m.files[name].sha256));
+  threatPSL=ThreatDomains.publicSuffixList(await get('threat-public-suffix.dat'));
+  threats=ThreatDomains.parse(await get('threat-domains.txt'),threatPSL); threatUpdatedAt=m.updatedAt;
+  try {
+    const saved=(await browser.storage.local.get(THREAT_CACHE))[THREAT_CACHE];
+    if(saved&&Date.parse(saved.updatedAt)>=Date.parse(threatUpdatedAt)&&Date.parse(saved.updatedAt)<=Date.now()+60000){
+      const verified=ThreatDomains.parse(saved.list,threatPSL);threats=verified;threatUpdatedAt=saved.updatedAt;
+    }
+  }catch{}
+}
+async function refreshThreats(){
+  const list=await ThreatDomains.download(), replacement=ThreatDomains.parse(list,threatPSL), date=new Date().toISOString();
+  await browser.storage.local.set({[THREAT_CACHE]:{list,updatedAt:date}});
+  threats=replacement; threatUpdatedAt=date;
+}
+
 let ready = false;
 let work = false;
 let disabledHosts = new Set();
@@ -148,6 +170,11 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   // These denials precede exceptions. A website exception cannot enable reporting.
   if (isTelemetryURL(details.url)) { record(details, 'telemetry'); return {cancel: true}; }
   if (!ready) return {cancel: true};
+  if (ThreatDomains.match(threats,details.url)) {
+    // All frames, redirects, WebSockets and background requests are checked.
+    return details.type === 'main_frame'
+      ? {redirectUrl:browser.runtime.getURL('web-protection-blocked.html')} : {cancel:true};
+  }
   // Subresources carry their actual document/ancestor origin even while a
   // navigation ends as an attachment and leaves the old document alive.
   const ancestor = details.frameAncestors?.find(frame => frame.frameId === 0)?.url;
@@ -345,6 +372,15 @@ async function start() {
   nativePort = browser.runtime.connectNative('cyphra');
   nativePort.onDisconnect.addListener(() => { ready = false; });
   nativePort.onMessage.addListener(message => {
+    if (message?.type === 'refresh-threat-list') {
+      if(!Number.isSafeInteger(message.requestId)||message.requestId<1)return;
+      const requestId=message.requestId,destination=nativePort;
+      if(!ready||threatRefreshing){destination.postMessage({type:'threat-update-result',requestId,ok:false});return;}
+      threatRefreshing=true;
+      refreshThreats().then(()=>{
+        if(nativePort===destination)destination.postMessage({type:'threat-update-result',requestId,ok:true,threatCount:threats.size,threatUpdatedAt});
+      }).catch(()=>{if(nativePort===destination)destination.postMessage({type:'threat-update-result',requestId,ok:false});}).finally(()=>{threatRefreshing=false;});return;
+    }
     if (message?.type === 'refresh-filter-lists') { refreshFilterLists(message.requestId); return; }
     if(message?.type === 'restore-document' && Number.isInteger(message.tabId) && /^https?:\/\//i.test(message.url || '')) {
       const previous = previousTabs.get(message.tabId);
@@ -380,9 +416,10 @@ async function start() {
   updatedAt = manifest.updatedAt;
   // Only previously validated list data is restored; never fetch on startup.
   await applySavedFilterLists();
+  await startThreats();
   await configuration;
   ready = true;
-  nativePort.postMessage({type: 'ready', bundledRules: manifest.engine.rules, rules, updatedAt});
+  nativePort.postMessage({type: 'ready', bundledRules: manifest.engine.rules, rules, updatedAt, warningURL:browser.runtime.getURL('web-protection-blocked.html'), threatCount:threats.size, threatUpdatedAt});
 }
 
 start().catch(() => {

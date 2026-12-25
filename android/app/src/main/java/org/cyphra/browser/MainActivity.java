@@ -302,7 +302,7 @@ public abstract class MainActivity extends Activity {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s,LoadRequest request){
                 if(!ownsSession(tab,s,"load-request-stale"))return GeckoResult.fromValue(AllowOrDeny.DENY);
                 String uri=request.uri;
-                if(BrowserStore.isWebURL(uri)||"about:blank".equals(uri)||uri.startsWith("blob:")||uri.startsWith("view-source:http")){
+                if(engine.isWebProtectionWarning(uri)||BrowserStore.isWebURL(uri)||"about:blank".equals(uri)||uri.startsWith("blob:")||uri.startsWith("view-source:http")){
                     if(request.target==TARGET_WINDOW_CURRENT){long previous=tab.navigation.serial;tab.navigation.request(uri,request.isRedirect);if(previous!=tab.navigation.serial)tab.previousSecurity=tab.security;}
                     return GeckoResult.fromValue(AllowOrDeny.ALLOW);
                 }
@@ -1699,6 +1699,7 @@ public abstract class MainActivity extends Activity {
         });
         settingsHeading(body,"Privacy");
         row(body,"Built-in ad blocker",BuildConfig.HOME?"Blocks ads and trackers on this device by default":workMode()?"On by default · Strict":"On by default · Standard",()->{dismissDialog(body);showAdBlockerSettings();});
+        row(body,"Live web protection","Blocks known phishing sites by default",()->{dismissDialog(body);showThreatSettings();});
         row(body,"DNS provider",dnsLabel(engine.dnsChoice()),this::showDns);
         Switch history=new Switch(this);history.setText("Save browsing history");history.setTextColor(TEXT);history.setSwitchPadding(dp(12));history.setThumbTintList(appearance.controlTint());history.setMinHeight(dp(48));history.setPadding(dp(16),dp(16),dp(16),dp(16));history.setChecked(store.booleanPref("save-history",!workMode()));history.setOnCheckedChangeListener((v,on)->store.setBooleanPref("save-history",on));body.addView(history);
         row(body,"Encrypted sync",sync.isPaired()?"Paired · manual sync":"Not paired",this::showSync);
@@ -1726,6 +1727,7 @@ public abstract class MainActivity extends Activity {
         LinearLayout body=column();
         row(body,"Built-in ad blocker",workMode()?"On by default · Strict":"On by default · Standard",null);
         row(body,"How it works","Cyphra blocks ads and trackers on this device using EasyList and EasyPrivacy. It does not depend on your DNS provider.",null);
+        row(body,"Live web protection","Always on · Known phishing sites blocked before requests, independently of site exceptions. Source: CERT Polska Warning List (independent, not affiliated). Browsing stays local.",null);
         if(current!=null&&BrowserStore.isWebURL(current.url)){
             row(body,"Protection for this site","View this site's protection and exceptions",()->{dismissDialog(body);showShields();});
         }else{
@@ -1749,6 +1751,23 @@ public abstract class MainActivity extends Activity {
             if(!sent){update.setEnabled(true);filterStatus.setText("The blocker isn’t ready yet. Your previous lists are unchanged.");}
         });
         dialog("Built-in ad blocker",body);
+    }
+    private void showThreatSettings(){
+        LinearLayout body=column();
+        row(body,"Live web protection","Always on · Known phishing domains blocked before making network requests. Separate from ad blocking.",null);
+        TextView status=text(engine==null?"Starting protection…":engine.threatListStatus(),14,TEXT);
+        status.setPadding(dp(16),dp(8),dp(16),dp(12));body.addView(status);
+        View update=row(body,"Update threat list","Download current CERT Polska Warning List",null);
+        update.setClickable(true);update.setFocusable(true);
+        update.setOnClickListener(v->{
+            if(current!=null&&current.privateTab){status.setText("Update from a normal tab.");return;}
+            if(engine==null){status.setText("Protection is still starting.");return;}
+            update.setEnabled(false);status.setText("Updating known threats…");
+            boolean sent=engine.requestThreatUpdate(ok->{update.setEnabled(true);status.setText(ok?engine.threatListStatus():"Update failed. Previous list remains active.");});
+            if(!sent){update.setEnabled(true);status.setText("An update is already running or protection is starting.");}
+        });
+        row(body,"Threat intelligence source","CERT Polska Warning List · No affiliation. Visited URLs are not sent to the provider.",null);
+        dialog("Live web protection",body);
     }
     private String filterListDate(){
         String date=engine==null?"":engine.filterListsUpdatedAt();

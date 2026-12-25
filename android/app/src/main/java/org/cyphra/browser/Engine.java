@@ -64,6 +64,27 @@ public final class Engine {
     private boolean ready,extensionReady,privateReady,preferencesVerified,failed,closing;
     private final RuntimeShutdown shutdown;
     private int rules;
+    private String webWarningURL="", threatUpdatedAt="";
+    private int threatCount, threatRequestId;
+    private java.util.function.Consumer<Boolean> threatUpdate;
+    public String threatListStatus(){return threatCount>0?String.format(java.util.Locale.US,"%,d known domains · %s",threatCount,threatUpdatedAt.substring(0,10)):"Web protection is still starting.";}
+    private boolean readThreatState(JSONObject message){
+        int count=message.optInt("threatCount");String date=message.optString("threatUpdatedAt");
+        if(count<10000||count>400000||date.length()<10||date.length()>40)return false;
+        try{if(java.time.Instant.parse(date).isAfter(java.time.Instant.now().plusSeconds(60)))return false;}catch(java.time.format.DateTimeParseException ex){return false;}
+        threatCount=count;threatUpdatedAt=date;return true;
+    }
+    public boolean requestThreatUpdate(java.util.function.Consumer<Boolean> result){
+        if(!extensionReady||port==null||threatUpdate!=null)return false;
+        int id=++threatRequestId;threatUpdate=result;
+        try{JSONObject request=new JSONObject();request.put("type","refresh-threat-list");request.put("requestId",id);port.postMessage(request);}
+        catch(JSONException|RuntimeException error){completeThreatUpdate(false);}
+        ui.postDelayed(()->{if(threatRequestId==id)completeThreatUpdate(false);},50000);
+        return true;
+    }
+    private void completeThreatUpdate(boolean success){java.util.function.Consumer<Boolean> prior=threatUpdate;threatUpdate=null;if(prior!=null)prior.accept(success);}
+
+    public boolean isWebProtectionWarning(String uri){return !webWarningURL.isEmpty()&&webWarningURL.equals(uri);}
     private int filterRequestId;
     private java.util.function.Consumer<Boolean> filterUpdate;
     private String updatedAt="",failure="";
@@ -320,7 +341,14 @@ public final class Engine {
                     switch(message.optString("type")){
                         case "ready":
                             if(message.optInt("bundledRules")!=107582||!validFilterState(message)){fail("The local protection rules are invalid.");return;}
+                            String warning=message.optString("warningURL");
+                            if(!warning.matches("moz-extension://[a-fA-F0-9-]{36}/web-protection-blocked\\.html")||!readThreatState(message)){fail("The live web protection list is invalid.");return;}
+                            webWarningURL=warning;
                             rules=message.optInt("rules");updatedAt=message.optString("updatedAt");extensionReady=true;verifyPreferences();break;
+                        case "threat-update-result":
+                            if(message.optInt("requestId")==threatRequestId&&threatUpdate!=null)
+                                completeThreatUpdate(message.optBoolean("ok")&&readThreatState(message));
+                            break;
                         case "filter-update-result":
                             if(message.optInt("requestId")==filterRequestId&&filterUpdate!=null){
                                 boolean ok=message.optBoolean("ok")&&validFilterState(message);
@@ -335,7 +363,7 @@ public final class Engine {
                     }
                 }
                 @Override public void onDisconnect(WebExtension.Port p){if(p==port){
-                    port=null;extensionReady=false;completeFilterUpdate(false);
+                    port=null;extensionReady=false;completeFilterUpdate(false);completeThreatUpdate(false);
                     // Gecko intentionally reloads the extension when granting its
                     // private-browsing permission. Browsing is still gated here.
                     if(ready&&!closing)fail("The request blocker disconnected. Restart Cyphra to restore protection.");
