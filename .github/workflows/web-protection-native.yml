@@ -1,7 +1,7 @@
 name: Live web protection native qualification
 on:
   push:
-    branches: [clean-link-0.8.9]
+    branches: [clean-link-ui-qa-089]
 permissions:
   contents: read
 jobs:

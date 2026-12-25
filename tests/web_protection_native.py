@@ -105,14 +105,19 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    expected=original.replace('utm_source=x&','').replace('&fbclid=y','')
    d.navigate(original)
    d.set_context(d.CONTEXT_CHROME)
-   d.execute_script('document.getElementById("cyphra-shields").doCommand();')
+   def physical_click(element):
+    pos=d.execute_script('''const el=document.getElementById(arguments[0]);const box=el.getBoundingClientRect();
+      return {x:Math.round((window.mozInnerScreenX+box.x+box.width/2)*window.devicePixelRatio),y:Math.round((window.mozInnerScreenY+box.y+box.height/2)*window.devicePixelRatio),w:box.width,h:box.height,disabled:!!el.disabled};''',script_args=[element])
+    assert pos['w']>0 and pos['h']>0 and not pos['disabled'],(element,pos)
+    print('Native UI click',element,pos,flush=True)
+    subprocess.run(['xdotool','mousemove',str(pos['x']),str(pos['y']),'click','1'],env=env,check=True)
+   physical_click('cyphra-shields')
    deadline=time.monotonic()+10
    while d.execute_script('return document.getElementById("cyphra-shields-panel").state;')!='open':
     assert time.monotonic()<deadline,'Shields did not open';time.sleep(.1)
-   check=d.execute_script('''
-     document.getElementById("cyphra-copy-clean-link").click();
-     return {status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};
-   ''')
+   physical_click('cyphra-copy-clean-link')
+   time.sleep(.25)
+   check=d.execute_script('return {status:document.getElementById("cyphra-clean-link-status").textContent,uri:gBrowser.selectedBrowser.currentURI.spec};')
    assert check['uri']==original and '2 known tracking parameters removed' in check['status'],check
    copied=subprocess.check_output(['xclip','-selection','clipboard','-o'],env=env,timeout=10).decode()
    assert copied==expected,(copied,expected)
