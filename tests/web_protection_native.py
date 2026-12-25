@@ -108,8 +108,13 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
    while not (set(d.window_handles)-before):
     assert time.monotonic()<end,'Private window did not open';time.sleep(.2)
    d.switch_to_window(next(iter(set(d.window_handles)-before)))
+   d.set_context(d.CONTEXT_CHROME)
+   end=time.monotonic()+15
+   while not d.execute_script('return !!gBrowserInit?.delayedStartupFinished && !!window.CyphraWebProtection?.info?.ready;'):
+    assert time.monotonic()<end,'Private browser initialization timed out';time.sleep(.2)
    d.set_context(d.CONTEXT_CONTENT)
    private=visit('guard-test.invalid')
+   if private['uri']=='about:privatebrowsing':private=visit('guard-test.invalid')
    assert 'about:blocked' in private['uri'] or ('phishing' in (private.get('text') or '').lower()) or ('deceptive' in (private.get('text') or '').lower()),private
    print('PASS: private window protected',flush=True)
    assert not any(h.startswith('guard-test.invalid:') or h.startswith('sub.guard-test.invalid:') for h in hits),hits

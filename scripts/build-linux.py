@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def validate_cyphra_layout(stage):
     private = stage / 'runtime' / 'cyphra' / 'browser'
-    required = ('modules/appearance.sys.mjs', 'modules/privacy.sys.mjs', 'modules/CosmeticsParent.sys.mjs',
+    required = ('modules/appearance.sys.mjs', 'modules/privacy.sys.mjs', 'modules/web-protection.sys.mjs', 'modules/threat-domains.sys.mjs', 'filters/threat-manifest.json', 'filters/threat-domains.txt', 'filters/threat-public-suffix.dat', 'modules/CosmeticsParent.sys.mjs',
                 'modules/CosmeticsChild.sys.mjs', 'modules/shields-refresh-cache.sys.mjs',
                 'modules/shields-list-download.sys.mjs', 'chrome/cyphra-ui.js',
                 'chrome/cyphra.css', 'chrome/logo.svg', 'vendor/adblock.js',
@@ -35,6 +35,14 @@ def validate_cyphra_layout(stage):
         file = private / name
         if not file.is_file() or file.is_symlink() or not file.stat().st_size:
             raise RuntimeError(f'Required private Cyphra browser asset is missing: {file}')
+    threat=json.loads((private/'filters/threat-manifest.json').read_text())
+    for name in ('threat-domains.txt','threat-public-suffix.dat'):
+        file=private/'filters'/name; expected=threat['files'][name]
+        if file.stat().st_size!=expected['bytes'] or hashlib.sha256(file.read_bytes()).hexdigest()!=expected['sha256']:
+            raise RuntimeError('Threat intelligence asset digest mismatch: '+name)
+    for name in ('modules/web-protection.sys.mjs','modules/threat-domains.sys.mjs','filters/threat-manifest.json'):
+        if (private/name).read_bytes()!=(ROOT/'browser'/name).read_bytes():
+            raise RuntimeError('Web protection asset not identical to reviewed source: '+name)
     for name in ('browser/application.ini', 'cyphra-branding.json'):
         if not (stage / 'runtime' / name).is_file():
             raise RuntimeError('Missing native Cyphra branding: ' + name)

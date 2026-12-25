@@ -52,3 +52,7 @@ The release contains Mozilla’s signed OneCRL records, signature metadata and c
 ## Build-only resource editor
 
 Windows icon/version resources are edited with rcedit 2.0.0 (MIT), https://github.com/electron/rcedit/tree/v2.0.0 . Exact binary input is pinned in `tools-lock.json`; license is in `docs/licenses/rcedit-MIT.txt`. The resource editor itself is not shipped in the browser runtime. Native engine code sections remain unchanged by resource branding.
+
+## Web protection intelligence
+
+Active-domain data comes from the independently published CERT Polska Warning List, https://cert.pl/en/warning-list/ (no endorsement or affiliation). The Public Suffix List is distributed under MPL-2.0, https://publicsuffix.org/list/public_suffix_list.dat; its bundled file includes its original notice. Cyphra never sends browsing URLs to these sources.

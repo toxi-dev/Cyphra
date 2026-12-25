@@ -15,10 +15,26 @@ jobs:
           persist-credentials: false
       - name: Install official SDK and emulator
         run: |
-          yes | sdkmanager --licenses >/dev/null || test ${PIPESTATUS[1]} -eq 0
-          sdkmanager 'platforms;android-37.2' 'build-tools;36.0.0' 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
+          set -eu
+          test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd --force --name cyphra-web-qa --package 'system-images;android-35;google_apis;x86_64'
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openjdk-21-jdk-headless libpulse0 libgl1 libx11-6 libxkbcommon0 unzip
+          echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64" >> "$GITHUB_ENV"
+          SDK="$RUNNER_TEMP/cyphra-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/tools.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$SDK/cmdline-tools"
+          mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install 'platforms;android-37.2' 'build-tools;36.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          printf '%s\n' "$SDK/cmdline-tools/latest/bin" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
+          echo no | avdmanager create avd --force --name cyphra-web-qa --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
       - name: Test-only synthetic fixture
         run: |
           python3 - <<'PY'
@@ -38,8 +54,8 @@ jobs:
           android/gradlew --no-daemon --console=plain -p android :app:assemblePublicDebug
       - name: Start clean emulator
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd cyphra-web-qa -no-window -no-audio -no-snapshot -wipe-data -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -avd cyphra-web-qa -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -memory 3072 -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
           for i in $(seq 1 120); do
             test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 && break
             sleep 2
