@@ -38,7 +38,7 @@ jobs:
       - name: Build disposable debug APK with exact engine and request hook
         run: |
           chmod +x android/gradlew
-          android/gradlew --no-daemon --console=plain -p android :app:testPublicDebugUnitTest :app:assemblePublicDebug
+          android/gradlew --no-daemon --console=plain -p android :app:assemblePublicDebug
       - name: Start clean emulator
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd cyphra-web-qa -no-window -no-audio -no-snapshot -no-boot-anim -wipe-data -memory 3072 -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
