@@ -1122,6 +1122,47 @@ public abstract class MainActivity extends Activity {
             });
         }
     }
+    // Local filtering only: no URL paths, network lookup, history mutation or persisted search text.
+    private static final class LocalRow {
+        final View view; final String title,site;
+        LocalRow(View view,String title,String site){this.view=view;this.title=LocalListSearch.normalized(title);this.site=LocalListSearch.normalized(site);}
+    }
+    private final class LocalListFilter {
+        final ArrayList<LocalRow> rows=new ArrayList<>();
+        final EditText field;
+        final TextView count;
+        LocalListFilter(LinearLayout body,String placeholder){
+            LinearLayout strip=new LinearLayout(MainActivity.this);strip.setGravity(Gravity.CENTER_VERTICAL);
+            strip.setPadding(dp(16),dp(8),dp(12),dp(3));
+            field=new EditText(MainActivity.this);field.setSingleLine(true);field.setHint(placeholder);
+            field.setContentDescription(placeholder);field.setTextColor(TEXT);field.setHintTextColor(MUTED);
+            field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            field.setSaveEnabled(false);
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+            strip.addView(field,new LinearLayout.LayoutParams(0,dp(48),1));
+            strip.addView(iconButton("close","Clear search",()->field.setText("")),new LinearLayout.LayoutParams(dp(48),dp(48)));
+            body.addView(strip);
+            count=text("",12,MUTED);count.setPadding(dp(16),0,dp(16),dp(8));
+            count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(count);
+            field.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){apply();}
+                public void afterTextChanged(android.text.Editable s){}
+            });
+        }
+        void add(View row,String title,String site){rows.add(new LocalRow(row,title,site));}
+        void apply(){
+            String[] words=LocalListSearch.normalized(field.getText().toString()).split(" +");
+            int shown=0;
+            for(LocalRow item:rows){
+                boolean match=LocalListSearch.matchesWords(words,item.title,item.site);
+                item.view.setVisibility(match?View.VISIBLE:View.GONE);if(match)shown++;
+            }
+            count.setText(shown==0?(rows.isEmpty()?"No entries yet":"No matching entries"):shown+" of "+rows.size()+" entries");
+        }
+    }
     private void showTabs(){showTabs(0);}
     private void showTabs(int group){
         LinearLayout body=column();
@@ -1135,6 +1176,7 @@ public abstract class MainActivity extends Activity {
         homeAction(actions,"private","New private tab",()->{newTab(true,null);dismissDialog(body);});
         if(group==0){body.addView(actions);organizationLinks(body,false);}
         else row(body,slotName(false,group),getString(R.string.local_edit),()->{dismissDialog(body);editSlot(false,group,"");});
+        LocalListFilter filter=new LocalListFilter(body,"Search tabs");
         for(Tab tab:new ArrayList<>(tabs)){
             if(group!=0&&(tab.privateTab||tab.group!=group))continue;
             boolean active=tab==current;
@@ -1156,13 +1198,15 @@ public abstract class MainActivity extends Activity {
             select.addView(subtitle);
             select.setOnClickListener(v->{select(tab);dismissDialog(body);});
             item.addView(select,new LinearLayout.LayoutParams(0,-2,1));
-            item.addView(iconButton("close","Close tab "+(++index),()->{close(tab);dismissDialog(body);showTabs();}),new LinearLayout.LayoutParams(dp(48),dp(48)));
-            body.addView(item);
+            item.addView(iconButton("close","Close tab "+(++index),()->{close(tab);dismissDialog(body);showTabs(group);}),new LinearLayout.LayoutParams(dp(48),dp(48)));
+            body.addView(item);filter.add(item,name,domain);
         }
+        filter.apply();
         AlertDialog list=dialog(BuildConfig.HOME?"Tabs":"Tabs · "+(workMode()?"Work":"Personal"),body);
         list.setOnDismissListener(d->{
             if(undoRow!=null&&undoRow.getParent()==body)forgetClose();
         });
+        list.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(undoRow!=null)undoRow.requestFocus();
     }
     private void showModes(){if(BuildConfig.HOME)return;dialogBuilder().setTitle("Profiles").setMessage("Work and Personal keep separate cookies, bookmarks and settings. Switching closes the current profile; its ordinary tabs are restored next time.")
@@ -1199,9 +1243,13 @@ public abstract class MainActivity extends Activity {
         if(folder!=0)row(body,slotName(true,folder),getString(R.string.local_edit),()->{dismissDialog(body);editSlot(true,folder,"");});
         else if(!history)organizationLinks(body,true);
         if(entries.length()==0)row(body,history?"No saved history":"No bookmarks yet",history?(workMode()?"History is off by default in Work.":"The pages you visit will appear here when history is on."):"Save a page from the menu.",null);
-        for(int i=0;i<entries.length();i++){JSONObject item=entries.optJSONObject(i);if(item==null||(folder!=0&&item.optInt("folder")!=folder))continue;String url=item.optString("url");View entry=row(body,item.optString("title",host(url)),host(url),()->{navigate(url);dismissDialog(body);});
+        LocalListFilter filter=new LocalListFilter(body,history?"Search history":"Search bookmarks");
+        for(int i=0;i<entries.length();i++){JSONObject item=entries.optJSONObject(i);if(item==null||(folder!=0&&item.optInt("folder")!=folder))continue;String url=item.optString("url");String title=item.optString("title",host(url)),site=host(url);View entry=row(body,title,site,()->{navigate(url);dismissDialog(body);});filter.add(entry,title,site);
             if(!history)entry.setOnLongClickListener(v->{dialogBuilder().setTitle("Remove bookmark?").setMessage(item.optString("title",url)).setPositiveButton("Remove",(d,w)->{store.removeBookmark(url);dismissDialog(body);showSaved(false);}).setNegativeButton("Cancel",null).show();return true;});}
-        if(history&&entries.length()>0)row(body,"Clear history","",()->{forgetClose();store.clearHistory();dismissDialog(body);showSaved(true);});dialog(history?"History":"Bookmarks",body);
+        filter.apply();
+        if(history&&entries.length()>0)row(body,"Clear history","",()->{forgetClose();store.clearHistory();dismissDialog(body);showSaved(true);});
+        AlertDialog library=dialog(history?"History":"Bookmarks",body);
+        library.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
     private void bookmark(){if(current==null||!BrowserStore.isWebURL(current.url)){toast("Open a website to save it.");return;}if(current.privateTab){toast("Bookmarks are disabled in private tabs.");return;}store.addBookmark(current.title,current.url);toast(BuildConfig.HOME?"Bookmark saved.":"Bookmark saved in "+mode()+".");}
     private void showShields(){

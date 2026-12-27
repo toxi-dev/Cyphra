@@ -1,7 +1,7 @@
-name: Qualified 0.8.9 desktop packages
+name: Qualified 0.9.0 desktop packages
 on:
   push:
-    branches: [clean-link-0.8.9]
+    branches: [local-search-0.9.0]
 permissions:
   contents: read
 jobs:

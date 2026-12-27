@@ -92,6 +92,27 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
     assert time.monotonic()<deadline,state();time.sleep(.2)
    assert state()['threat']['count']>100000,state()
    print('Live threat list verified in native Gecko',state()['threat'],flush=True)
+   # Native tab search stays reachable when Home/Appearance hides the rail.
+   fallback=d.execute_script("""
+     const r=document.getElementById('cyphra-rail'), b=document.getElementById('cyphra-search-tabs-toolbar');
+     const old=Services.prefs.getBoolPref('cyphra.ui.toolRail',true);
+     Services.prefs.setBoolPref('cyphra.ui.toolRail',false);
+     return {old,rail:r.hidden,visible:getComputedStyle(b).display!=='none'};
+   """)
+   end=time.monotonic()+8
+   while not d.execute_script("return document.getElementById('cyphra-rail').hidden && getComputedStyle(document.getElementById('cyphra-search-tabs-toolbar')).display!=='none';"):
+    assert time.monotonic()<end,fallback;time.sleep(.1)
+   calls=d.execute_script("""
+     const original=gTabsPanel.searchTabs;let calls=0;
+     try {gTabsPanel.searchTabs=function(...args){calls++;return original.apply(this,args);};
+       document.getElementById('cyphra-search-tabs-toolbar').doCommand();
+     } finally {gTabsPanel.searchTabs=original;}
+     return calls;
+   """)
+   assert calls==1,calls
+   subprocess.run(['xdotool','key','Escape'],env=env,check=True)
+   d.execute_script("Services.prefs.setBoolPref('cyphra.ui.toolRail',arguments[0]);",script_args=[fallback['old']])
+   print('PASS native desktop fallback tab search invokes native Gecko exactly once with rail hidden',flush=True)
    d.set_context(d.CONTEXT_CONTENT)
    def visit(host):
     try:d.navigate('https://'+host+':'+str(server.server_port)+'/probe')

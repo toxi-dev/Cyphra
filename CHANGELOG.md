@@ -1,3 +1,7 @@
+## 0.9.0
+- Local, case-insensitive tab, bookmark and history search on Android, with live results and existing group/folder boundaries. No search query is stored or sent elsewhere.
+- Native desktop tab-search control stays reachable when shortcut rail or Focus view hides the rail.
+
 ## 0.8.9
 
 - Copy a website link without known marketing tracking parameters from desktop Shields or Android page/link actions. Android can also share the cleaned link using the OS share sheet.

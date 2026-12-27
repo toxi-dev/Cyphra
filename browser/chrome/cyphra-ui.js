@@ -500,6 +500,17 @@ var CyphraUI = (() => {
     settingsButton.append(svg(doc, 'settings'));
     settingsButton.addEventListener('command', () => win.CyphraSettings.open(settingsButton, 'appearance'));
     doc.getElementById('nav-bar-customization-target')?.append(settingsButton);
+    // Stay reachable in focus view and when the rail is hidden; invoke Gecko's native tab search.
+    const tabSearch = doc.createXULElement('toolbarbutton');
+    tabSearch.id = 'cyphra-search-tabs-toolbar';
+    tabSearch.classList.add('toolbarbutton-1');
+    tabSearch.setAttribute('label', 'Search open tabs');
+    tabSearch.setAttribute('tooltiptext', 'Search open tabs');
+    tabSearch.setAttribute('aria-label', 'Search open tabs');
+    tabSearch.append(svg(doc, 'search'));
+    tabSearch.addEventListener('command', () => win.gTabsPanel.searchTabs());
+    doc.getElementById('nav-bar-customization-target')?.insertBefore(tabSearch, settingsButton);
+
     const settingsPanel = doc.getElementById('cyphra-settings-panel');
     settingsPanel?.addEventListener('popupshown', event => { if (event.target === settingsPanel) settingsButton.setAttribute('aria-expanded', 'true'); });
     settingsPanel?.addEventListener('popuphidden', event => { if (event.target === settingsPanel) settingsButton.setAttribute('aria-expanded', 'false'); });

@@ -133,7 +133,7 @@
     list-style-image: url("chrome://mozapps/skin/extensions/extension.svg") !important;
   }
   #nav-bar toolbarbutton:focus-visible > .toolbarbutton-icon,
-  #cyphra-settings-toolbar:focus-visible, #cyphra-mode:focus-visible, #cyphra-shields:focus-visible {
+  #cyphra-search-tabs-toolbar:focus-visible, #cyphra-settings-toolbar:focus-visible, #cyphra-mode:focus-visible, #cyphra-shields:focus-visible {
     outline: 2px solid var(--cy-accent) !important;
     outline-offset: -2px !important;
   }
@@ -162,10 +162,10 @@
   :root[cyphra-theme="light"] #cyphra-brand img,
   :root[cyphra-theme="light"] .cyphra-shields-header > img,
   :root[cyphra-theme="light"] #cyphra-shields .toolbarbutton-icon { filter: invert(1) !important; }
-  #cyphra-settings-toolbar > svg { width: 17px !important; height: 17px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.5 !important; stroke-linecap: round !important; stroke-linejoin: round !important; }
-  #cyphra-settings-toolbar { min-width: 32px !important; }
-  :root[cyphra-density="2"] #cyphra-settings-toolbar { min-width: 40px !important; }
-  #cyphra-settings-toolbar > .toolbarbutton-icon,
+  #cyphra-search-tabs-toolbar > svg, #cyphra-settings-toolbar > svg { width: 17px !important; height: 17px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.5 !important; stroke-linecap: round !important; stroke-linejoin: round !important; }
+  #cyphra-search-tabs-toolbar, #cyphra-settings-toolbar { min-width: 32px !important; }
+  :root[cyphra-density="2"] #cyphra-search-tabs-toolbar, :root[cyphra-density="2"] #cyphra-settings-toolbar { min-width: 40px !important; }
+  #cyphra-search-tabs-toolbar > .toolbarbutton-icon, #cyphra-search-tabs-toolbar > .toolbarbutton-text, #cyphra-settings-toolbar > .toolbarbutton-icon,
   #cyphra-settings-toolbar > .toolbarbutton-text { display: none !important; }
 
   /* Native density also controls Cyphra's chrome, rather than being masked by
@@ -196,6 +196,8 @@
     color: var(--cy-faint) !important;
   }
   #cyphra-rail[hidden] { display: none !important; }
+  :root:not([cyphra-focus]):has(#cyphra-rail:not([hidden])) #cyphra-search-tabs-toolbar { display: none !important; }
+
   .cyphra-rail-button {
     appearance: none !important;
     display: flex !important;
