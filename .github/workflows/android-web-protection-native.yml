@@ -1,7 +1,7 @@
 name: Android native transfer timing qualification
 on:
   push:
-    branches: [download-progress-0.9.1]
+    branches: [download-progress-091-native-qa]
     paths: ['.github/workflows/android-web-protection-native.yml']
 permissions:
   contents: write # Read this repository’s unpublished, signed candidate release.
