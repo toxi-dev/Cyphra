@@ -1,7 +1,7 @@
 name: Live web protection native qualification
 on:
   push:
-    branches: [local-search-0.9.0]
+    branches: [download-progress-0.9.1]
 permissions:
   contents: read
 jobs:

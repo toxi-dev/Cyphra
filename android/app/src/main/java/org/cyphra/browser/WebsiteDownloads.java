@@ -40,6 +40,7 @@ public abstract class WebsiteDownloads extends Service {
         final boolean privateTab;
         final long total;
         final Runnable finished;
+        final TransferRate rate=new TransferRate();
         volatile long copied;
         volatile boolean canceled;
         volatile boolean stopped;
@@ -47,6 +48,7 @@ public abstract class WebsiteDownloads extends Service {
         volatile boolean failure;
         Job(DownloadPolicy.Metadata metadata, InputStream source, Object renderer, boolean privateTab, long total, Runnable finished) {
             this.metadata=metadata;this.source=source;this.renderer=renderer;this.privateTab=privateTab;this.total=total;this.finished=finished;
+            rate.observe(SystemClock.elapsedRealtime(),0,total);
         }
         void cancel() {
             synchronized(this) {
@@ -123,6 +125,14 @@ public abstract class WebsiteDownloads extends Service {
         String copied=Formatter.formatShortFileSize(context,job.copied);
         return job.total<0?copied+" downloaded":copied+" of "+Formatter.formatShortFileSize(context,job.total);
     }
+    static String transferDetail(Context context,Job job) {
+        TransferRate.Snapshot timing=job.rate.observe(SystemClock.elapsedRealtime(),job.copied,job.total);
+        if(timing.stalled)return " · Waiting for data";
+        if(timing.bytesPerSecond<=0)return "";
+        String speed=Formatter.formatShortFileSize(context,timing.bytesPerSecond)+"/s";
+        String eta=TransferRate.remaining(timing.secondsLeft);
+        return " · "+speed+(eta.isEmpty()?"":" · About "+eta+" left");
+    }
     private void copy(Job job,NotificationManager notices,int noticeId,int startId) {
         ContentResolver resolver=getContentResolver();
         Uri pending=null;
@@ -154,6 +164,7 @@ public abstract class WebsiteDownloads extends Service {
                     long now=SystemClock.elapsedRealtime();
                     if(now-last>=850&&!job.canceled){
                         last=now;
+                        job.rate.observe(now,job.copied,job.total);
                         try{notices.notify(noticeId,notice(job));}catch(RuntimeException ignored){}
                     }
                 }

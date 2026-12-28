@@ -1,3 +1,7 @@
+## 0.9.1
+
+- Android download progress now shows measured transfer speed, estimated remaining time for known-size transfers, and a waiting-for-data indicator if no bytes arrive for five seconds. Estimates never change the request or require extra background work.
+
 ## 0.9.0
 - Local, case-insensitive tab, bookmark and history search on Android, with live results and existing group/folder boundaries. No search query is stored or sent elsewhere.
 - Native desktop tab-search control stays reachable when shortcut rail or Focus view hides the rail.

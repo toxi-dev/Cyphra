@@ -2084,7 +2084,7 @@ public abstract class MainActivity extends Activity {
                 progress.setContentDescription(summary);
             String detail=job.success?"Saved to Downloads/Cyphra":terminal?
                 (job.canceled?"Download canceled":"Download failed. Try again."):(job.canceled?"Canceling…":
-                (job.total>0?percent+"% · ":"")+WebsiteDownloads.sizes(MainActivity.this,job));
+                (job.total>0?percent+"% · ":"")+WebsiteDownloads.sizes(MainActivity.this,job)+WebsiteDownloads.transferDetail(MainActivity.this,job));
             if(!detail.contentEquals(status.getText()))status.setText(detail);
             panel.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(!terminal&&!job.canceled);
             background.setVisibility(terminal?View.GONE:View.VISIBLE);
