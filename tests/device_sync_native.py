@@ -81,9 +81,18 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         open_sync(first)
         first.execute_script('document.getElementById("cyphra-sync-choose-create").click(); document.getElementById("cyphra-sync-server").value=arguments[0];document.getElementById("cyphra-sync-invite").value=arguments[1];document.getElementById("cyphra-sync-create").click();',script_args=[endpoint,invite])
         wait(lambda:info(first)['configured'] and info(first)['revision']==1,'First-device settings did not create an authenticated HTTPS vault')
+        # The authenticated revision is written before the guarded action's
+        # final UI refresh. Wait for that refresh and re-open if NSS changed focus.
+        if first.execute_script('return document.getElementById("cyphra-settings-panel").state;') not in ('open','showing'):
+            open_sync(first)
+        wait(lambda:first.execute_script('return document.getElementById("cyphra-settings-panel").state==="open" && !document.getElementById("cyphra-sync-connected").hidden && !document.getElementById("cyphra-sync-copy-code").disabled;'),'Linked device controls did not finish refreshing')
         # Actual native button retrieves and copies the secret. Never print it.
         first.execute_script('document.getElementById("cyphra-sync-copy-code").click();')
-        wait(lambda:first.execute_script('return document.getElementById("cyphra-settings-status").textContent.startsWith("Code copied");'),'Native Copy linking code did not complete')
+        try:
+            wait(lambda:first.execute_script('return document.getElementById("cyphra-settings-status").textContent.startsWith("Code copied");'),'Native Copy linking code did not complete')
+        except AssertionError:
+            print('Copy state:',first.execute_script('return {panel:document.getElementById("cyphra-settings-panel").state,disabled:document.getElementById("cyphra-sync-copy-code").disabled,status:document.getElementById("cyphra-settings-status").textContent};'),flush=True)
+            raise
         code=subprocess.check_output(['xclip','-o','-selection','clipboard'],env=dict(os.environ,DISPLAY=display),stderr=subprocess.DEVNULL,text=True).strip()
         assert code.startswith('cyphra-sync-v2.') and code.endswith('.public.personal'),'Unexpected linking code format'
         assert first.execute_script('return document.getElementById("cyphra-sync-code").hidden;'),'Copy unnecessarily exposed the code onscreen'
@@ -100,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         wait(lambda:info(second)['revision']==2 and bool(info(second)['lastSync']),'One Link & sync action did not authenticate and complete first merge')
         checked=second.execute_async_script('const done=arguments[arguments.length-1];const {PlacesUtils}=ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs"); Promise.all([PlacesUtils.bookmarks.fetch("LinkNative01"),PlacesUtils.bookmarks.fetch("LinkNative02")]).then(items=>done(items.every(Boolean)),()=>done(false));')
         assert checked,'Existing local and remote bookmarks were not both preserved'
-        assert second.execute_script('return document.getElementById("cyphra-sync-pair").value==="" && !document.getElementById("cyphra-sync-connected").hidden && document.getElementById("cyphra-sync-info").textContent.includes("Last successful sync");'),'Native settings did not show confirmed synced state or clear secret input'
+        wait(lambda:second.execute_script('return document.getElementById("cyphra-sync-pair").value==="" && !document.getElementById("cyphra-sync-connected").hidden && document.getElementById("cyphra-sync-info").textContent.includes("Last successful sync") && !document.getElementById("cyphra-sync-reveal-code").disabled;'),'Native settings did not show confirmed synced state or clear secret input')
         second.execute_script('document.getElementById("cyphra-sync-reveal-code").click();')
         wait(lambda:second.execute_script('return !document.getElementById("cyphra-sync-code").hidden;'),'Existing linked device could not reveal code')
         second.execute_script('document.getElementById("cyphra-sync-reveal-code").click();')
