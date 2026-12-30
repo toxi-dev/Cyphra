@@ -274,3 +274,35 @@ test('Home vaults accept only home.personal and cannot merge with either securit
     assert.throws(() => mergePayloads(homePayload, { ...payload({}), scope: other }), /cannot be merged/);
   }
 });
+
+test('Link & sync authenticates and merges with one explicit action; interrupted merge stays linked', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const remote = { ...payload({ 'b:bookmark0001': record(bookmark, 10) }), scope: work };
+    const envelope = await encryptPayload(remote, secret, vault);
+    let fail = true;
+    const f = browserFixture(work, async (url, options) => {
+      if (options.method === 'PUT') {
+        if (fail) throw new Error('simulated outage');
+        return { revision: 2 };
+      }
+      return { revision: 1, envelope };
+    });
+    await assert.rejects(Sync.linkAndSync(code(work)), /Device linked; first sync did not finish/);
+    assert.equal(Sync.info().configured,true);
+    assert.equal(Sync.info().lastSync,'');
+    assert.equal(f.logins.length,1);
+    assert.equal(await Sync.pairingCode(),code(work));
+    fail=false;
+    assert.equal((await Sync.sync()).revision,2);
+    assert(Sync.info().lastSync);
+    assert(f.operations.some(([kind])=>kind==='bookmark'));
+    const other=browserFixture(work, async (url, options) => options.method==='PUT'?{revision:2}:{revision:1,envelope});
+    assert.equal((await Sync.linkAndSync(code(work))).revision,2);
+    assert(other.operations.some(([kind])=>kind==='bookmark'));
+    const rejected=browserFixture(work,{});
+    await assert.rejects(Sync.linkAndSync(code(personal)),/different Cyphra edition or mode/);
+    assert.equal(rejected.requests.length,0);
+    assert.equal(Sync.info().configured,false);
+  } finally { globalThis.fetch=originalFetch; }
+});

@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Called on the native qualification runner's worker thread. */
 public final class SyncNativeChecks {
-    private static final String CONFIG = "sync-config-encrypted-v2", STATE = "sync-state-v2", LABEL = "sync-server-label-v2";
+    private static final String CONFIG = "sync-config-encrypted-v2", STATE = "sync-state-v2", LABEL = "sync-server-label-v2", LAST_SYNC = "sync-last-successful-v2";
     private static final String SECRET = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc";
     private static final String VAULT = "11111111111111111111111111111111";
     private static Object invoke(SyncClient client, String method, Class<?>[] types, Object... arguments) throws Exception {
@@ -34,10 +34,11 @@ public final class SyncNativeChecks {
     }
     private static void restore(SharedPreferences data, Map<String, ?> original) {
         SharedPreferences.Editor edit = data.edit();
-        for (String key : new String[]{"bookmarks", "save-history", CONFIG, STATE, LABEL}) {
+        for (String key : new String[]{"bookmarks", "save-history", CONFIG, STATE, LABEL, LAST_SYNC}) {
             Object value = original.get(key);
             if (value instanceof String) edit.putString(key, (String)value);
             else if (value instanceof Boolean) edit.putBoolean(key, (Boolean)value);
+            else if (value instanceof Long) edit.putLong(key, (Long)value);
             else edit.remove(key);
         }
         check(edit.commit(), "Could not restore the qualification fixture's local settings.");
@@ -95,13 +96,15 @@ public final class SyncNativeChecks {
             rejects(() -> SyncClient.decryptPayload(envelope, SECRET, "44444444444444444444444444444444"), "Wrong-vault AAD was accepted.");
             checks.put("Native AES-GCM/HKDF/HMAC authenticates vault identity and matches desktop token");
             String foreign = "cyphra-sync-v2.aHR0cHM6Ly9leGFtcGxlLm9yZw." + VAULT + "." + SECRET + "." + (BuildConfig.HOME?"public":BuildConfig.EDITION) + ".personal";
-            try { client.pair("https://example.org", foreign); throw new AssertionError("Foreign-mode code was accepted."); }
+            try { client.linkAndSync(foreign); throw new AssertionError("Foreign-mode code was accepted."); }
             catch (IllegalArgumentException expected) { check(expected.getMessage().contains("different Cyphra edition or mode"), "Pairing attempted a request before checking mode binding."); }
             checks.put(BuildConfig.HOME?"Foreign edition is rejected before any server request":"Foreign Work/Personal binding is rejected before any server request");
             JSONObject configuration = (JSONObject)invoke(client, "configuration", new Class<?>[]{String.class, String.class, String.class, long.class},
                 "https://example.org", VAULT, SECRET, 1L);
             invoke(client, "commitConfiguration", new Class<?>[]{JSONObject.class, JSONObject.class}, configuration, deleted);
             String encrypted = data.getString(CONFIG, "");
+            check(client.lastSuccessfulSync()>0, "Completed vault creation was not recorded.");
+            check(client.pairingCode().contains(VAULT), "Existing device could not regenerate its linking code.");
             check(client.isPaired() && !encrypted.contains(SECRET) && !encrypted.contains(VAULT), "Device vault credentials were stored as plaintext.");
             JSONObject unlocked = (JSONObject)invoke(client, "readConfiguration", new Class<?>[0]);
             check(unlocked.getString("secret").equals(SECRET), "Actual Android Keystore could not unwrap its saved configuration.");
@@ -111,7 +114,7 @@ public final class SyncNativeChecks {
             rejects(() -> invoke(foreignClient, "readConfiguration", new Class<?>[0]), "Copied credentials were accepted by another edition.");
             checks.put("Keystore alias and authenticated configuration refuse copied foreign-edition credentials");
             String bookmarks = data.getString("bookmarks", "[]"); client.disconnect();
-            check(!client.isPaired() && data.getString("bookmarks", "[]").equals(bookmarks), "Disconnect removed local bookmarks.");
+            check(!client.isPaired() && client.lastSuccessfulSync()==0 && data.getString("bookmarks", "[]").equals(bookmarks), "Disconnect removed local bookmarks.");
             KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore"); keyStore.load(null);
             check(!keyStore.containsAlias(context.getPackageName() + ".sync.v2." + BuildConfig.EDITION + "."+mode), "Disconnect left its fixture wrapping key.");
             checks.put("Disconnect removes vault configuration and its wrapping key while preserving local bookmarks");
@@ -131,9 +134,8 @@ public final class SyncNativeChecks {
         JSONArray checks = new JSONArray();
         try {
             store.setStringPref("bookmarks", "[]");
-            client.pair(fixture.getString("endpoint"), fixture.getString("pairingCode"));
-            check(client.isPaired(), "The native client did not authenticate and save the actual HTTPS vault.");
-            SyncClient.Result imported = client.sync();
+            SyncClient.Result imported = client.linkAndSync(fixture.getString("pairingCode"));
+            check(client.isPaired() && client.lastSuccessfulSync()>0, "Link & sync did not authenticate and merge the actual HTTPS vault.");
             check(store.hasBookmark(fixture.getString("remoteURL")) && store.hasBookmark(fixture.getString("deletedURL")), "Desktop HTTP bookmarks did not import through the actual HTTPS vault.");
             check(!store.booleanPref("save-history", true), "The selected history-saving preference did not import.");
             checks.put("Actual HTTPS vault created by desktop WebCrypto pairs and imports its bookmarks and selected preference");

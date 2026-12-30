@@ -2,7 +2,7 @@ name: Source checks
 
 on:
   push:
-    branches: [main, security-engine-0.9.2]
+    branches: [main, device-sync-0.9.3]
   pull_request:
   workflow_dispatch:
 

@@ -652,46 +652,98 @@ var CyphraSettings = (() => {
       dnsInfo.textContent = info.mode === 5 ? 'Using this device’s system DNS settings. DNS transport is controlled by the operating system.' : info.encryptedOnly ? 'Encrypted DNS: ' + info.uri : 'Native DNS settings allow system fallback. Select and save an explicit DNS choice above.';
     }
     const sync = group('Device sync');
-    sync.append(element('p', {}, 'Manually sync bookmarks, selected preferences and site Shield exceptions. Data is encrypted before it reaches your server.'));
-    const server = field(sync, 'Server', { type: 'url', value: edition.defaultSyncEndpoint || '', autocomplete: 'off', placeholder: 'https://your-server.example/cyphra-sync', id: 'cyphra-sync-server' });
-    const invitation = field(sync, 'Server invitation — first device', { type: 'password', autocomplete: 'off', id: 'cyphra-sync-invite' });
-    const pairing = field(sync, 'Pairing code — another device', { type: 'password', autocomplete: 'off', id: 'cyphra-sync-pair' });
-    const syncInfo = element('p', { id: 'cyphra-sync-info', class: 'cyphra-setting-summary' }); sync.append(syncInfo);
-    const code = element('textarea', { readonly: 'readonly', hidden: 'hidden', id: 'cyphra-sync-code', 'aria-label': 'Private device pairing code', spellcheck: 'false' }); sync.append(code);
-    const syncAPI = () => ChromeUtils.importESModule('resource://cyphra/modules/sync.sys.mjs').Sync;
+    sync.append(element('p', {}, 'Link your own devices with end-to-end encryption. Sync merges HTTP(S) bookmarks and supported settings; passwords, history, open tabs and cookies stay local.'));
+    const syncInfo = element('p', { id: 'cyphra-sync-info', class: 'cyphra-setting-summary', role: 'status' }); sync.append(syncInfo);
+    const setup = element('div', { id: 'cyphra-sync-setup' }); sync.append(setup);
+    const setupActions = actionRow(setup);
+    let syncSetupChoice = 'pair';
+    const choosePair = button(setupActions, 'Link this device', () => { syncSetupChoice = 'pair'; invitation.value = ''; refreshSyncSetup(); pairing.focus(); });
+    const chooseCreate = button(setupActions, 'Set up first device', () => { syncSetupChoice = 'create'; pairing.value = ''; refreshSyncSetup(); server.focus(); });
+    choosePair.id = 'cyphra-sync-choose-pair'; chooseCreate.id = 'cyphra-sync-choose-create';
+    const pairForm = element('div', { id: 'cyphra-sync-link-form' }); setup.append(pairForm);
+    pairForm.append(element('p', {}, 'On your already-linked Cyphra device, open Settings → Device sync → Copy linking code. Paste that complete code below.'));
+    const pairing = field(pairForm, 'Linking code', { type: 'password', autocomplete: 'off', id: 'cyphra-sync-pair', maxlength: '4096', spellcheck: 'false' });
+    const pairPreview = element('p', { id: 'cyphra-sync-pair-preview', class: 'cyphra-setting-summary', role: 'status' }); pairForm.append(pairPreview);
+    const createForm = element('div', { id: 'cyphra-sync-create-form', hidden: 'hidden' }); setup.append(createForm);
+    createForm.append(element('p', {}, 'First device? Enter the HTTPS sync server and its private invitation. Creating a vault uploads an encrypted copy of supported local data.'));
+    const server = field(createForm, 'HTTPS sync server', { type: 'url', value: edition.defaultSyncEndpoint || '', autocomplete: 'off', placeholder: 'https://your-server.example/cyphra-sync', id: 'cyphra-sync-server' });
+    const invitation = field(createForm, 'Vault creation invitation', { type: 'password', autocomplete: 'off', id: 'cyphra-sync-invite', maxlength: '128', spellcheck: 'false' });
+    const syncMod = () => ChromeUtils.importESModule('resource://cyphra/modules/sync.sys.mjs');
+    const syncAPI = () => syncMod().Sync;
     const guarded = async task => {
       if (isPrivate()) throw new Error('Manage sync and updates from a normal window.');
       if (busy) return;
       busy = true; for (const node of actions) node.disabled = true;
       try { await task(); } finally { busy = false; refresh(); }
     };
-    const syncActions = actionRow(sync);
-    const create = button(syncActions, 'Create sync vault', () => guarded(async () => {
-      const generation = panelGeneration;
+    const create = button(actionRow(createForm), 'Create encrypted vault', () => guarded(async () => {
       status.textContent = 'Creating an encrypted vault…';
-      const result = await syncAPI().newPair(server.value, invitation.value);
+      await syncAPI().newPair(server.value, invitation.value);
       invitation.value = '';
-      if (panel.state === 'open' && generation === panelGeneration) { code.hidden = false; code.value = result.pairingCode; }
-      status.textContent = 'Vault created. Keep this pairing code private; use it on your other devices.';
+      status.textContent = 'Vault created and uploaded. Choose Copy linking code to add your other device.';
     })); create.id = 'cyphra-sync-create';
-    const pair = button(syncActions, 'Pair device', () => guarded(async () => {
-      await syncAPI().pair(pairing.value); pairing.value = '';
-      status.textContent = 'Pairing verified. Choose Sync now to merge bookmarks and settings.';
+    const pair = button(actionRow(pairForm), 'Link & sync', () => guarded(async () => {
+      status.textContent = 'Verifying code and merging your data…';
+      const result = await syncAPI().linkAndSync(pairing.value);
+      pairing.value = '';
+      status.textContent = 'Device linked and synced · ' + result.items + ' items';
     })); pair.id = 'cyphra-sync-pair-device';
+    const connected = element('div', { id: 'cyphra-sync-connected', hidden: 'hidden' }); sync.append(connected);
+    connected.append(element('h3', {}, 'Your devices'));
+    connected.append(element('p', {}, 'Use Sync now to exchange changes. To link another device, copy its code and paste it into that device’s settings. The code grants full vault access; keep it private.'));
+    const syncActions = actionRow(connected);
     const now = button(syncActions, 'Sync now', () => guarded(async () => {
       status.textContent = 'Synchronizing…'; const result = await syncAPI().sync();
-      status.textContent = `Sync completed · ${result.items} items · revision ${result.revision}`;
+      status.textContent = 'Sync completed · ' + result.items + ' items · revision ' + result.revision;
     })); now.id = 'cyphra-sync-now';
-    const reveal = button(syncActions, 'Show pairing code', () => guarded(async () => {
+    const copyCode = button(syncActions, 'Copy linking code', () => guarded(async () => {
       const generation = panelGeneration;
-      const pairingCode = await syncAPI().pairingCode();
-      if (panel.state === 'open' && generation === panelGeneration) { code.value = pairingCode; code.hidden = false; }
-      status.textContent = 'Anyone with this code can read this vault. Share it only with your own devices.';
-    }));
-    const disconnect = button(syncActions, 'Disconnect device', () => guarded(async () => {
-      await syncAPI().disconnect(); code.value = ''; code.hidden = true;
+      const value = await syncAPI().pairingCode();
+      if (panel.state !== 'open' || generation !== panelGeneration || isPrivate()) return;
+      Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(value);
+      status.textContent = 'Code copied privately. Paste on your other device; avoid public chats and shared clipboards.';
+    })); copyCode.id = 'cyphra-sync-copy-code';
+    const code = element('textarea', { readonly: 'readonly', hidden: 'hidden', id: 'cyphra-sync-code', 'aria-label': 'Private device linking code', spellcheck: 'false' });
+    const reveal = button(syncActions, 'Show linking code', () => guarded(async () => {
+      if (!code.hidden) { clearRevealedCode(); return; }
+      const generation = panelGeneration;
+      const value = await syncAPI().pairingCode();
+      if (panel.state === 'open' && generation === panelGeneration && !isPrivate()) { code.value = value; code.hidden = false; reveal.textContent = 'Hide linking code'; }
+      status.textContent = 'Anyone with this code can read or change the vault. Share it only with your own devices.';
+    })); reveal.id = 'cyphra-sync-reveal-code';
+    connected.append(code);
+    function clearRevealedCode() { code.value = ''; code.hidden = true; reveal.textContent = 'Show linking code'; }
+    const disconnect = button(connected, 'Disconnect this device', () => guarded(async () => {
+      if (!Services.prompt.confirm(win, 'Disconnect this device?', 'Your local bookmarks and settings stay here. Any previously copied linking code remains valid.')) return;
+      await syncAPI().disconnect(); clearRevealedCode();
+      syncSetupChoice = 'pair'; server.value = edition.defaultSyncEndpoint || '';
       status.textContent = 'Device disconnected. Local bookmarks and settings are kept.';
     }));
+    disconnect.id = 'cyphra-sync-disconnect';
+    function refreshSyncSetup() {
+      pairForm.hidden = syncSetupChoice !== 'pair';
+      createForm.hidden = syncSetupChoice !== 'create';
+      choosePair.setAttribute('aria-pressed', String(syncSetupChoice === 'pair'));
+      chooseCreate.setAttribute('aria-pressed', String(syncSetupChoice === 'create'));
+      refreshPairingPreview();
+    }
+    function refreshPairingPreview() {
+      const info = syncAPI().info();
+      pair.disabled = true;
+      if (!pairing.value.trim()) { pairPreview.textContent = 'The code includes its server and profile. No separate server address is needed.'; return; }
+      try {
+        const parsed = syncMod().parsePairingCode(pairing.value);
+        if (parsed.scope && (parsed.scope.edition !== info.scope.edition || parsed.scope.mode !== info.scope.mode)) {
+          pairPreview.textContent = 'This code is for ' + parsed.scope.edition + ' · ' + parsed.scope.mode + '. Open the matching Cyphra edition and profile.'; return;
+        }
+        if (!parsed.scope && (info.scope.edition !== 'team' || info.scope.mode !== 'work')) {
+          pairPreview.textContent = 'This older code is only compatible with the Team Work profile.'; return;
+        }
+        pairPreview.textContent = 'Connect to ' + parsed.endpoint + ' · Code format matches. The vault is verified when you link.';
+        pair.disabled = info.configured || isPrivate() || busy;
+      } catch { pairPreview.textContent = 'Paste the complete linking code from your other device.'; }
+    }
+    pairing.addEventListener('input', refreshPairingPreview);
     const updates = group('Updates');
     updates.append(element('p', { class: 'cyphra-installed-version' }, 'Cyphra ' + doc.documentElement.getAttribute('cyphra-version')));
     updates.append(element('p', {}, 'Signed GitHub updates preserve this profile. For offline verification, keep cyphra-update.json beside the installer.'));
@@ -802,11 +854,19 @@ var CyphraSettings = (() => {
       refreshAppearance();
       refreshDNS();
       const info = syncAPI().info(); const privateWindow = isPrivate();
-      syncInfo.textContent = privateWindow ? 'Device sync is managed from normal windows.' : info.configured ? `Paired with ${info.endpoint}${info.lastSync ? ' · Last sync: ' + new Date(info.lastSync).toLocaleString() : ''}` : 'This profile is not paired.';
-      server.value = !privateWindow && info.configured ? info.endpoint : '';
-      server.disabled = invitation.disabled = pairing.disabled = privateWindow || busy;
-      create.disabled = pair.disabled = info.configured || privateWindow || busy;
-      now.disabled = reveal.disabled = disconnect.disabled = !info.configured || privateWindow || busy;
+      const scopeLabel = info.scope.edition + ' · ' + info.scope.mode;
+      syncInfo.textContent = privateWindow ? 'Device sync is managed from normal windows.' :
+        info.configured ? 'Linked · ' + scopeLabel + ' · ' + info.endpoint +
+          (info.lastSync ? ' · Last successful sync: ' + new Date(info.lastSync).toLocaleString() : ' · First sync not completed.') :
+          'Not linked · ' + scopeLabel + '. Choose link or first-device setup.';
+      setup.hidden = info.configured || privateWindow;
+      connected.hidden = !info.configured || privateWindow;
+      if (info.configured || privateWindow) { pairing.value = ''; invitation.value = ''; }
+      if (!info.configured || privateWindow) clearRevealedCode();
+      server.disabled = invitation.disabled = pairing.disabled = privateWindow || busy || info.configured;
+      create.disabled = choosePair.disabled = chooseCreate.disabled = info.configured || privateWindow || busy;
+      now.disabled = reveal.disabled = copyCode.disabled = disconnect.disabled = !info.configured || privateWindow || busy;
+      refreshSyncSetup();
       const release = updateAPI().info();
       const updateDisabled = privateWindow || release.busy || busy;
       if (token) token.disabled = saveToken.disabled = forgetToken.disabled = updateDisabled;
@@ -1003,7 +1063,7 @@ var CyphraSettings = (() => {
       restoreAnchor = false;
       panelGeneration++;
       if (token) token.value = '';
-      invitation.value = ''; pairing.value = ''; code.value = ''; code.hidden = true;
+      invitation.value = ''; pairing.value = ''; clearRevealedCode(); syncSetupChoice = 'pair'; server.value = edition.defaultSyncEndpoint || '';
     });
     panel.addEventListener('keydown', event => {
       if (!event.defaultPrevented && event.key === 'Escape' && (!setupMode || setupActive())) {

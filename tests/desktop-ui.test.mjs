@@ -14,6 +14,7 @@ const root = app ? pathToFileURL(resolve(app) + '/') : new URL('../', import.met
 const browser = new URL(app ? 'runtime/cyphra/browser/' : 'browser/', root);
 const load = name => readFileSync(new URL(name, browser), 'utf8');
 const { EDITION } = await import(new URL('modules/edition.sys.mjs', browser));
+const syncModule = await import(new URL('modules/sync.sys.mjs', browser));
 const setup = await import(new URL('modules/setup.sys.mjs', browser));
 const appearance = await import(new URL('modules/appearance.sys.mjs', browser));
 const newsPolicy = await import(new URL('modules/news-policy.sys.mjs', browser));
@@ -37,6 +38,7 @@ class Element extends EventTarget {
   attributes = new Map();
   children = [];
   textContent = '';
+  value = '';
   style = { setProperty() {}, removeProperty() {} };
   dataset = {};
   classList = {
@@ -51,6 +53,7 @@ class Element extends EventTarget {
     this.attributes.set(name, String(value));
     if (name === 'class') this.className = value;
     if (name === 'id') this.id = value;
+    if (name === 'value') this.value = value;
     if (name === 'hidden') this.hidden = true;
     if (name.startsWith('data-')) this.dataset[name.slice(5)] = value;
   }
@@ -143,6 +146,9 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
       return group;
     },
   });
+  const syncScope = { edition: EDITION.id, mode: EDITION.defaultMode };
+  let syncLinked = false, syncLast = '', syncEndpoint = '';
+  const fixtureCode = 'cyphra-sync-v2.' + Buffer.from('https://sync.example/private').toString('base64url') + '.' + '1'.repeat(32) + '.' + Buffer.alloc(32, 7).toString('base64url') + '.' + syncScope.edition + '.' + syncScope.mode;
   const modules = {
     'PlacesUtils.sys.mjs': { PlacesUtils: { bookmarks: {
       TYPE_FOLDER: 2, toolbarGuid: 'toolbar',
@@ -163,7 +169,14 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
     'appearance.sys.mjs': appearance,
     'privacy.sys.mjs': { Privacy: privacy },
     'dns.sys.mjs': { DNS: { info: () => ({ selection: EDITION.defaultDNS }) } },
-    'sync.sys.mjs': { Sync: { info: () => ({ configured: false }) } },
+    'sync.sys.mjs': { parsePairingCode: syncModule.parsePairingCode, Sync: {
+      info: () => ({ configured: syncLinked, scope: syncScope, endpoint: syncEndpoint, lastSync: syncLast }),
+      newPair: async (endpoint,invite) => { events.push(['create-sync',endpoint]); syncLinked = true; syncEndpoint = endpoint; syncLast = '2026-12-30T12:00:00Z'; return { pairingCode: fixtureCode }; },
+      linkAndSync: async code => { assert.equal(code,fixtureCode); events.push('link-and-sync'); syncLinked=true; syncEndpoint='https://sync.example/private'; syncLast='2026-12-30T12:00:00Z'; return { items: 2, revision: 2 }; },
+      sync: async () => ({ items: 2, revision: 3 }),
+      pairingCode: async () => fixtureCode,
+      disconnect: async () => { syncLinked=false; syncLast=''; syncEndpoint=''; },
+    } },
     'github-updates.sys.mjs': { GitHubUpdates: { info: () => ({ currentVersion: metadata.version }) } },
     'ContextualIdentityService.sys.mjs': {},
   };
@@ -174,7 +187,7 @@ function desktop(t, prefs = new Map(), privacy = { info: { updatedAt: null } }, 
   scope.CyphraSettings.install(win);
   scope.CyphraUI.install(win);
   scope.CyphraTools.install(win);
-  return { win, get, events, prefs, doc, selectedBrowser, timers };
+  return { win, get, events, prefs, doc, selectedBrowser, timers, fixtureCode };
 }
 
 test(EDITION.id + ' — local starters and add-on discovery require separate clicks', async t => {
@@ -1168,4 +1181,46 @@ test(EDITION.id + ' — copy clean link touches clipboard only on explicit click
   get('cyphra-copy-clean-link').fire('click');
   assert.match(get('cyphra-clean-link-status').textContent,/Not copied/);
   assert.equal(events.length,1);
+});
+
+test(EDITION.id + ' — Device sync: paste one code, link and merge, re-copy while linked; wrong scope remains local', async t => {
+  const { get, events, fixtureCode, selectedBrowser } = desktop(t);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const click = async id => { get(id).fire('click'); await flush(); };
+  get('cyphra-settings-toolbar').fire('command'); await flush();
+  get('cyphra-settings-tab-device-sync').fire('click'); await flush();
+  assert.equal(get('cyphra-sync-link-form').hidden, false);
+  assert.equal(get('cyphra-sync-create-form').hidden, true);
+  assert.equal(get('cyphra-sync-pair-device').disabled, true);
+  await click('cyphra-sync-choose-create');
+  assert.equal(get('cyphra-sync-server').value, EDITION.defaultSyncEndpoint || '');
+  await click('cyphra-sync-choose-pair');
+  const field = get('cyphra-sync-pair');
+  field.value = fixtureCode.replace(/\.(team|public|home)\.(work|personal)$/, EDITION.id === 'team' ? '.public.personal' : '.team.work');
+  field.fire('input');
+  assert.equal(get('cyphra-sync-pair-device').disabled, true);
+  assert.match(get('cyphra-sync-pair-preview').textContent, /matching Cyphra edition/);
+  assert.deepEqual(events, []);
+  field.value = fixtureCode;
+  field.fire('input');
+  assert.equal(get('cyphra-sync-pair-device').disabled, false);
+  assert.match(get('cyphra-sync-pair-preview').textContent, /https:\/\/sync\.example\/private/);
+  assert.equal(get('cyphra-sync-pair-preview').textContent.includes(fixtureCode), false);
+  await click('cyphra-sync-pair-device');
+  assert.deepEqual(events, ['link-and-sync']);
+  assert.equal(field.value, '');
+  assert.equal(get('cyphra-sync-connected').hidden, false);
+  assert.match(get('cyphra-sync-info').textContent, /Last successful sync/);
+  assert.equal(get('cyphra-sync-code').hidden, true);
+  await click('cyphra-sync-copy-code');
+  assert.deepEqual(events.at(-1), ['clipboard', fixtureCode]);
+  await click('cyphra-sync-reveal-code');
+  assert.equal(get('cyphra-sync-code').value, fixtureCode);
+  await click('cyphra-sync-reveal-code');
+  assert.equal(get('cyphra-sync-code').value, '');
+  selectedBrowser.browsingContext.originAttributes.privateBrowsingId=1;
+  get('cyphra-settings-panel').hidePopup();
+  get('cyphra-settings-toolbar').fire('command'); await flush();
+  assert.equal(get('cyphra-sync-connected').hidden, true);
+  assert.equal(get('cyphra-sync-copy-code').disabled, true);
 });

@@ -53,6 +53,7 @@ public final class SyncClient {
     private static final String CONFIG = "sync-config-encrypted-v2";
     private static final String STATE = "sync-state-v2";
     private static final String LABEL = "sync-server-label-v2";
+    private static final String LAST_SYNC = "sync-last-successful-v2";
     private static final String HISTORY = "p:places.history.enabled";
     private static final Set<String> ROOTS = choices("menu________", "toolbar_____", "unfiled_____", "mobile______");
     private static final Pattern ID = Pattern.compile("[a-f0-9]{32}");
@@ -88,6 +89,7 @@ public final class SyncClient {
     public boolean isPaired() { return !data.getString(CONFIG, "").isEmpty(); }
     /** Display metadata only; requests use the authenticated encrypted config. */
     public String endpoint() { return isPaired() ? data.getString(LABEL, "") : ""; }
+    public long lastSuccessfulSync() { return isPaired() ? data.getLong(LAST_SYNC, 0) : 0; }
 
     public String create(String endpoint, String invitation) throws Exception {
         background();
@@ -128,6 +130,14 @@ public final class SyncClient {
             // explicit Sync now operation and merges existing local bookmarks.
             commitConfiguration(configuration(base, vault, secret, 0), newState());
         }
+    }
+
+    /** The linking code carries the server; explicit Link & sync performs the first merge. */
+    public Result linkAndSync(String code) throws Exception {
+        pair(null, code);
+        try { return sync(); }
+        catch (Exception error) { throw failure("Device linked; first sync did not finish. Choose Sync now to retry. " +
+                (error.getMessage() == null ? "" : error.getMessage())); }
     }
 
     public String pairingCode() throws Exception {
@@ -171,7 +181,7 @@ public final class SyncClient {
     /** Disconnect never contacts or deletes the server vault or local bookmarks. */
     public void disconnect() {
         synchronized (lock) {
-            if (!data.edit().remove(CONFIG).remove(STATE).remove(LABEL).commit())
+            if (!data.edit().remove(CONFIG).remove(STATE).remove(LABEL).remove(LAST_SYNC).commit())
                 throw new IllegalStateException("The sync configuration could not be removed. Try again.");
             try {
                 KeyStore keys = KeyStore.getInstance("AndroidKeyStore"); keys.load(null);
@@ -533,7 +543,8 @@ public final class SyncClient {
             String serializedState = state.toString();
             if (serializedState.length() > MAX_STATE) throw failure("Local sync state exceeds its storage limit.");
             SharedPreferences.Editor edit = data.edit().putString("bookmarks", bookmarks.toString())
-                .putString(STATE, serializedState).putString(CONFIG, encryptConfiguration(config)).putString(LABEL, config.getString("endpoint"));
+                .putString(STATE, serializedState).putString(CONFIG, encryptConfiguration(config)).putString(LABEL, config.getString("endpoint"))
+                .putLong(LAST_SYNC, System.currentTimeMillis());
             JSONObject history = records.optJSONObject(HISTORY);
             if (history != null && same(current.get("history"), baseline.get("history")))
                 edit.putBoolean("save-history", history.getBoolean("value"));
@@ -571,8 +582,12 @@ public final class SyncClient {
     }
     private void commitConfiguration(JSONObject config, JSONObject state) throws Exception {
         if (state.toString().length() > MAX_STATE) throw failure("The local sync state is too large.");
-        if (!data.edit().putString(CONFIG, encryptConfiguration(config)).putString(STATE, state.toString())
-            .putString(LABEL, config.getString("endpoint")).commit()) throw failure("The sync configuration could not be saved.");
+        SharedPreferences.Editor edit = data.edit().putString(CONFIG, encryptConfiguration(config)).putString(STATE, state.toString())
+            .putString(LABEL, config.getString("endpoint"));
+        // Successful creation uploaded local encrypted records; pairing alone has not merged yet.
+        if (integer(config.get("revision")) == 1) edit.putLong(LAST_SYNC, System.currentTimeMillis());
+        else edit.remove(LAST_SYNC);
+        if (!edit.commit()) throw failure("The sync configuration could not be saved.");
     }
     private void commitState(JSONObject state) throws Exception {
         String value = state.toString();

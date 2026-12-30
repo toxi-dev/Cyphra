@@ -1,3 +1,7 @@
+## 0.9.3
+
+- Device sync now links and merges in one explicit action using a code that already carries its HTTPS server and profile. First-device setup, last successful sync, retry, copy and hide linking code are easier to find. Android conceals sensitive clipboard previews. Work/Personal and edition boundaries, invitation authorization, encryption and local-only private data remain unchanged.
+
 ## 0.9.2
 
 - Security engine upgrade: LibreWolf 162.0.1-1 desktop and Mozilla GeckoView 162.0.2 Android, with the original identity and overlay retained.

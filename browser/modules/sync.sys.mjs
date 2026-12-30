@@ -476,6 +476,13 @@ export const Sync = Object.freeze({
       } catch (error) { for (const key of ['endpoint', 'vault', 'revision', 'scope', 'requireScope']) native().Services.prefs.clearUserPref(`${PREFIX}${key}`); throw error; }
     });
   },
+  // Explicit Link & sync action: a successful link is retained if the merge
+  // fails, so the user can retry Sync now rather than paste the code again.
+  async linkAndSync(code) {
+    await Sync.pair(code);
+    try { return await Sync.sync(); }
+    catch (error) { throw new Error('Device linked; first sync did not finish. Choose Sync now to retry. ' + (error.message || '')); }
+  },
   async pairingCode() {
     const config = configuration(), scope = currentScope();
     const { endpoint, vault } = config;

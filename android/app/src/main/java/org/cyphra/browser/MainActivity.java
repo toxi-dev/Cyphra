@@ -1966,17 +1966,129 @@ public abstract class MainActivity extends Activity {
             try{startActivity(intent);}catch(Exception e){toast("Android's installer is unavailable.");}
         });
     }
+    private boolean syncAllowed(){
+        return !isFinishing()&&!destroyed&&!shuttingDown&&(current==null||!current.privateTab);
+    }
     private void showSync(){
-        if(current!=null&&current.privateTab){toast("Sync is disabled in private tabs.");return;}LinearLayout body=column();
-        if(sync.isPaired()){row(body,"Server",sync.endpoint(),null);row(body,"Sync now","Bookmarks and selected settings only",()->busy("Syncing encrypted bookmarks…",()->sync.sync(),result->toast(result.toString())));row(body,"Disconnect","Local data stays on this device",()->{sync.disconnect();toast("Sync disconnected.");});}
-        else{row(body,"Create a vault","Invitation required",()->syncSetup(true));row(body,"Pair this device","Use your existing pairing code",()->syncSetup(false));}
-        row(body,"Separate vaults",workMode()?"Work vault · "+BuildConfig.EDITION:"Personal vault · "+BuildConfig.EDITION,null);dialog("Encrypted sync",body);
+        if(!syncAllowed()){toast("Sync is disabled in private tabs.");return;}
+        LinearLayout body=column();
+        row(body,sync.isPaired()?"Linked":"Not linked",
+            (workMode()?"Work":"Personal")+" · "+BuildConfig.EDITION,null);
+        if(sync.isPaired()){
+            long when=sync.lastSuccessfulSync();
+            row(body,"Sync server",sync.endpoint(),null);
+            row(body,"Last successful sync",when>0?java.text.DateFormat.getDateTimeInstance().format(new Date(when)):
+                "Not recorded yet. Use Sync now to refresh.",null);
+            row(body,"Sync now","Merge changes to bookmarks and supported settings",()->{
+                dismissDialog(body);
+                busy("Syncing encrypted bookmarks…",()->sync.sync(),result->{if(syncAllowed()){toast(result.toString());showSync();}});
+            });
+            row(body,"Copy linking code","Paste into Settings → Encrypted sync on your other device",()->{
+                dismissDialog(body);
+                syncCode(false);
+            });
+            row(body,"Show linking code","View the private code instead of using the clipboard",()->{
+                dismissDialog(body);
+                syncCode(true);
+            });
+            row(body,"Disconnect this device","Local bookmarks and settings stay here",()->{
+                dismissDialog(body);
+                dialogBuilder().setTitle("Disconnect this device?").setMessage("Local bookmarks and settings stay here. Any previously copied linking code remains valid.")
+                    .setPositiveButton("Disconnect",(d,v)->{
+                        if(!syncAllowed())return;
+                        busy("Disconnecting this device…",()->{sync.disconnect();return null;},result->{if(syncAllowed()){toast("Sync disconnected.");showSync();}});
+                    }).setNegativeButton("Cancel",(d,v)->{if(syncAllowed())showSync();}).show();
+            });
+        }else{
+            row(body,"Link this device","Already have a vault? Paste its linking code",()->{dismissDialog(body);syncSetup(false);});
+            row(body,"Set up first device","Create a private vault with a server invitation",()->{dismissDialog(body);syncSetup(true);});
+        }
+        row(body,"What sync includes","HTTP(S) bookmarks and supported settings. Passwords, browsing history, open tabs and cookies stay local.",null);
+        row(body,"Keep your code private","The code grants full vault access. Use the same Cyphra edition and profile on your own devices.",null);
+        dialog("Encrypted sync",body);
+    }
+    private void syncCode(boolean show){
+        if(!syncAllowed())return;
+        busy("Preparing private linking code…",()->sync.pairingCode(),result->{
+            if(!syncAllowed())return;
+            String value=(String)result;
+            if(!show){copySyncCode(value);showSync();return;}
+            AlertDialog codeDialog=dialogBuilder().setTitle("Private linking code").setMessage(
+                "Anyone with this code can read or change your vault. Share it only with your own devices.\n\n"+value)
+                .setPositiveButton("Copy",(d,v)->{if(syncAllowed())copySyncCode(value);})
+                .setNegativeButton("Done",null).create();
+            codeDialog.setOnDismissListener(d->{if(syncAllowed())showSync();});
+            if(codeDialog.getWindow()!=null)codeDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            codeDialog.show();
+        });
+    }
+    private void copySyncCode(String value){
+        try{
+            ClipData clip=ClipData.newPlainText("Private Cyphra linking code",value);
+            PersistableBundle extras=new PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
+            clip.getDescription().setExtras(extras);
+            ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);
+            toast("Code copied. Paste on your other device; avoid public chats and shared clipboards.");
+        }catch(RuntimeException e){toast("Clipboard unavailable. Use Show linking code instead.");}
     }
     private void syncSetup(boolean create){
-        LinearLayout body=column();body.setPadding(dp(18),0,dp(18),0);EditText endpoint=input("HTTPS sync server");endpoint.setText(BuildConfig.TEAM?"https://dns.toxitechnetwork.org/cyphra-sync":"");body.addView(endpoint);
-        EditText secret=input(create?"Creation invitation":"Pairing code");secret.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);body.addView(secret);
-        AlertDialog d=dialogBuilder().setTitle(create?"Create encrypted vault":"Pair encrypted vault").setView(body).setPositiveButton(create?"Create":"Pair",null).setNegativeButton("Cancel",null).create();
-        d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{String server=endpoint.getText().toString(),code=secret.getText().toString();d.dismiss();busy(create?"Creating encrypted vault…":"Pairing device…",()->{if(create)return sync.create(server,code);sync.pair(server,code);return null;},result->{secret.setText("");if(create){String pairing=(String)result;dialogBuilder().setTitle("Pairing code").setMessage("Keep this secret. It gives access to your "+mode()+" vault.\n\n"+pairing).setPositiveButton("Copy",(dialog,w)->copy(pairing)).setNegativeButton("Done",null).show();}else toast("Device paired. Use Sync now to merge bookmarks.");});}));d.show();
+        if(!syncAllowed())return;
+        LinearLayout body=column();body.setPadding(dp(18),0,dp(18),0);
+        body.addView(text(create?"Enter the HTTPS sync server and private invitation. Creating a vault uploads an encrypted copy of supported local data.":
+            "On your linked Cyphra device, open Settings → Encrypted sync → Copy linking code. Paste that complete code below. No separate server address is needed.",14,MUTED));
+        EditText endpoint=input("HTTPS sync server");
+        if(create){endpoint.setText(BuildConfig.TEAM?"https://dns.toxitechnetwork.org/cyphra-sync":"");endpoint.setSingleLine(true);body.addView(endpoint);}
+        EditText secret=input(create?"Vault creation invitation":"Linking code");
+        secret.setSingleLine(true);
+        secret.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        secret.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(create?128:4096)});
+        secret.setSaveEnabled(false);
+        if(android.os.Build.VERSION.SDK_INT>=26)secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        body.addView(secret);
+        TextView preview=text("",13,MUTED);body.addView(preview);
+        AlertDialog d=dialogBuilder().setTitle(create?"Set up first device":"Link this device").setView(body)
+            .setPositiveButton(create?"Create encrypted vault":"Link & sync",null).setNegativeButton("Cancel",null).create();
+        if(d.getWindow()!=null)d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        boolean[] submitted={false};
+        d.setOnDismissListener(x->{secret.setText("");if(!submitted[0]&&syncAllowed())showSync();});
+        d.setOnShowListener(x->{
+            Runnable validate=()->{
+                boolean valid=false;
+                String value=secret.getText().toString().trim();
+                if(create){
+                    try{SyncClient.endpointURL(endpoint.getText().toString());valid=value.matches("[A-Za-z0-9_-]{43}");}catch(Exception ignored){}
+                    preview.setText(valid?"Ready to create your encrypted vault.":"Enter the server address and complete invitation.");
+                }else if(value.isEmpty()){
+                    preview.setText("The code includes its server and profile.");
+                }else{
+                    try{
+                        JSONObject parsed=SyncClient.parsePairingCode(value),scope=parsed.getJSONObject("scope");
+                        valid=store.edition().equals(scope.getString("edition"))&&store.mode().equals(scope.getString("mode"));
+                        preview.setText(valid?"Connect to "+parsed.getString("endpoint")+" · Code format matches. The vault is verified when you link.":
+                            "This code is for "+scope.getString("edition")+" · "+scope.getString("mode")+". Open the matching Cyphra edition and profile.");
+                    }catch(Exception ignored){preview.setText("Paste the complete linking code from your other device.");}
+                }
+                d.getButton(-1).setEnabled(valid&&syncAllowed());
+            };
+            android.text.TextWatcher watch=new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){validate.run();}
+                public void afterTextChanged(android.text.Editable s){}
+            };
+            secret.addTextChangedListener(watch);
+            endpoint.addTextChangedListener(watch);
+            d.getButton(-1).setOnClickListener(v->{
+                if(!syncAllowed())return;
+                String server=endpoint.getText().toString(),code=secret.getText().toString();
+                submitted[0]=true;d.dismiss();
+                busy(create?"Creating encrypted vault…":"Verifying code and merging bookmarks…",
+                    ()->{if(create){sync.create(server,code);return null;}return sync.linkAndSync(code);},
+                    result->{if(syncAllowed()){toast(create?"Vault created. Copy its linking code to add another device.":result.toString());showSync();}});
+            });
+            validate.run();
+        });
+        d.show();
     }
     private void showTools(){if(BuildConfig.HOME)return;dialogBuilder().setTitle("Tools").setItems(new String[]{"JSON format","Base64 encode","Base64 decode","URL encode","URL decode","SHA-256","Page source"},(d,w)->{if(w==6){if(current!=null&&BrowserStore.isWebURL(current.url))navigate("view-source:"+current.url);return;}tool(w);}).show();}
     private void tool(int operation){

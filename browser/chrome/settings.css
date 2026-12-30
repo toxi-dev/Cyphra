@@ -270,3 +270,8 @@
     #cyphra-settings-content .cyphra-settings-tabs button[aria-selected="true"] {border-color: Highlight !important;}
   }
 }
+
+@media (min-width: 0px) {
+  #cyphra-settings-device-sync .cyphra-setting-actions button[aria-pressed="true"] { border-color: var(--cy-accent) !important; background: var(--cy-overlay) !important; }
+  #cyphra-settings-device-sync .cyphra-setting-summary { overflow-wrap: anywhere !important; }
+}
