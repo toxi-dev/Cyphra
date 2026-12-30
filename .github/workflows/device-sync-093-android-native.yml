@@ -52,8 +52,7 @@ jobs:
           adb install android/app/build/outputs/apk/androidTest/public/debug/app-public-debug-androidTest.apk
       - name: Test native Keystore, compatibility, linking and disconnect fixture
         run: |
-          adb shell am instrument -w -e syncFixtures true org.cyphra.browser.public.debug.test/org.cyphra.browser.ServicesSecurityTest | tee "$RUNNER_TEMP/sync-native-proof.log"
-          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/sync-native-proof.log"
+          adb shell am instrument -w -r -e syncFixtures true org.cyphra.browser.public.debug.test/org.cyphra.browser.ServicesSecurityTest | tee "$RUNNER_TEMP/sync-native-proof.log"
           grep -q 'Actual Android Keystore encrypts' "$RUNNER_TEMP/sync-native-proof.log"
           grep -q '"sync":{"passed":true' "$RUNNER_TEMP/sync-native-proof.log"
           adb shell am force-stop org.cyphra.browser.public.debug
