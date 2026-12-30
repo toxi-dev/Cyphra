@@ -1,3 +1,7 @@
+## 0.9.2
+
+- Security engine upgrade: LibreWolf 162.0.1-1 desktop and Mozilla GeckoView 162.0.2 Android, with the original identity and overlay retained.
+
 # Android releases
 
 ## 0.7.9 — build 11

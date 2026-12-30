@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "kind": "verified-upstream-desktop-archive-metadata",
+  "engine": "LibreWolf 162.0.1-1 / Gecko 162.0.1",
+  "platforms": {
+    "windows": {
+      "archive": {
+        "file": "librewolf-162.0.1-1-windows-x86_64-package.zip",
+        "url": "https://dl.librewolf.net/librewolf/162.0.1-1/librewolf-162.0.1-1-windows-x86_64-package.zip",
+        "sha256": "0220fb08dabebd02a6266d9fb166c02c66d5fb4f7118b074f13e527549d11d16"
+      },
+      "archiveSHA256Verified": true,
+      "metadata": {
+        "application.ini": {
+          "sha256": "06364c3a7713722a4dcbc1fa26675c5d513b79874a16c3c7179394a621e2ff4d",
+          "sections": {
+            "App": {
+              "Vendor": "Mozilla",
+              "Name": "LibreWolf",
+              "RemotingName": "librewolf",
+              "Version": "162.0.1",
+              "Profile": "librewolf",
+              "BuildID": "20261215210712",
+              "SourceRepository": "https://hg.mozilla.org/releases/mozilla-release",
+              "SourceStamp": "fdd738b6e67272b321ff9d63b5fe032badd32d90",
+              "ID": "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+            },
+            "Gecko": {
+              "MinVersion": "162.0.1",
+              "MaxVersion": "162.0.1"
+            },
+            "XRE": {
+              "EnableProfileMigrator": "1"
+            }
+          }
+        },
+        "platform.ini": {
+          "sha256": "75a8f7ca4421e0e57b26fbdbf3a0c9337c8b80c358dbb29cb66887b622c66c1d",
+          "sections": {
+            "Build": {
+              "BuildID": "20261215210712",
+              "Milestone": "162.0.1",
+              "SourceRepository": "https://hg.mozilla.org/releases/mozilla-release",
+              "SourceStamp": "fdd738b6e67272b321ff9d63b5fe032badd32d90"
+            }
+          }
+        }
+      },
+      "nativeFiles": {
+        "librewolf.exe": {
+          "nativeBytes": 882176,
+          "nativeSHA256": "2c20b844d372eef6e91a93f3da4fef2d827d8a3bcbbe5ffbf8da37ea5423ae1a"
+        },
+        "xul.dll": {
+          "nativeBytes": 189971456,
+          "nativeSHA256": "bf56bbe9adc6b924846be47c521e15247873c192ac9f919612bb7ef48b5a8b1d"
+        }
+      },
+      "compiledToolkit": {
+        "buildID": "20261215210712",
+        "nativeSHA256": "bf56bbe9adc6b924846be47c521e15247873c192ac9f919612bb7ef48b5a8b1d"
+      },
+      "actualRuntime": {
+        "state": "pending"
+      }
+    },
+    "linux": {
+      "archive": {
+        "file": "librewolf-162.0.1-1-linux-x86_64-package.tar.xz",
+        "url": "https://dl.librewolf.net/librewolf/162.0.1-1/librewolf-162.0.1-1-linux-x86_64-package.tar.xz",
+        "sha256": "029657261048900c53d2fa7e90fcf093f746a1966e103e686949afd493dc60e7"
+      },
+      "archiveSHA256Verified": true,
+      "metadata": {
+        "application.ini": {
+          "sha256": "f87c328f4fae61b2cde5ea12bb6a251dcf445d1432f634261205c5f3b15f83fa",
+          "sections": {
+            "App": {
+              "Vendor": "Mozilla",
+              "Name": "LibreWolf",
+              "RemotingName": "librewolf",
+              "Version": "162.0.1",
+              "Profile": "librewolf",
+              "BuildID": "20261215173225",
+              "SourceRepository": "https://hg.mozilla.org/releases/mozilla-release",
+              "SourceStamp": "fdd738b6e67272b321ff9d63b5fe032badd32d90",
+              "ID": "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+            },
+            "Gecko": {
+              "MinVersion": "162.0.1",
+              "MaxVersion": "162.0.1"
+            },
+            "XRE": {
+              "EnableProfileMigrator": "1"
+            }
+          }
+        },
+        "platform.ini": {
+          "sha256": "d382b505d7ee40b743ed81b869a2370c70fd05807749bd6b3e4701ebfe3f244b",
+          "sections": {
+            "Build": {
+              "BuildID": "20261215173225",
+              "Milestone": "162.0.1",
+              "SourceRepository": "https://hg.mozilla.org/releases/mozilla-release",
+              "SourceStamp": "fdd738b6e67272b321ff9d63b5fe032badd32d90"
+            }
+          }
+        }
+      },
+      "nativeFiles": {
+        "librewolf": {
+          "nativeBytes": 647080,
+          "nativeSHA256": "fe6465616c9648237c3bbbd402feb9e71b7db86fe1ff1aa981f0bfbf94b7a28c"
+        },
+        "libxul.so": {
+          "nativeBytes": 205859320,
+          "nativeSHA256": "7f31595662a56c9f199e5efb61fb4b97600c4624bb224b34bdf7fb78979dccc7"
+        }
+      },
+      "compiledToolkit": {
+        "buildID": "20261215173225",
+        "nativeSHA256": "7f31595662a56c9f199e5efb61fb4b97600c4624bb224b34bdf7fb78979dccc7"
+      },
+      "actualRuntime": {
+        "state": "pending"
+      }
+    }
+  },
+  "sourceRevision": "fdd738b6e67272b321ff9d63b5fe032badd32d90",
+  "sourceRepository": "https://hg.mozilla.org/releases/mozilla-release"
+}

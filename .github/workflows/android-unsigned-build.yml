@@ -1,0 +1,54 @@
+name: Qualified Android unsigned candidate
+on:
+  push:
+    branches: [security-engine-0.9.2]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install official SDK
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openjdk-21-jdk-headless libpulse0 libgl1 libx11-6 libxkbcommon0 unzip
+          echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64" >> "$GITHUB_ENV"
+          SDK="$RUNNER_TEMP/cyphra-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/tools.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/tools.zip" -d "$SDK/cmdline-tools"
+          mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install 'platforms;android-37.2' 'build-tools;36.0.0' 'platform-tools'
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          printf '%s\n' "$SDK/cmdline-tools/latest/bin" "$SDK/platform-tools" "$SDK/emulator" >> "$GITHUB_PATH"
+      - name: Build exact unsigned APK variants
+        run: |
+          set -eu
+          chmod +x android/gradlew
+          for i in 1 2 3; do
+            if android/gradlew --no-daemon --console=plain --max-workers=2 -p android -PcyphraVersionName=0.9.2 -PcyphraVersionCode=25 :app:assemblePublicRelease :app:assemblePublicPreview074; then break; fi
+            test "$i" != 3 || exit 1
+            sleep 25
+          done
+          python3 scripts/patch-android-engine.py verify-apk --apk android/app/build/outputs/apk/public/release/app-public-release-unsigned.apk
+          python3 scripts/patch-android-engine.py verify-apk --apk android/app/build/outputs/apk/public/preview074/app-public-preview074-unsigned.apk
+          mkdir -p candidate
+          cp android/app/build/outputs/apk/public/release/app-public-release-unsigned.apk candidate/
+          cp android/app/build/outputs/apk/public/preview074/app-public-preview074-unsigned.apk candidate/
+          (cd candidate && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qualified-android-unsigned
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7

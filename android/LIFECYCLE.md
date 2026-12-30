@@ -39,7 +39,7 @@ the earlier failed run remains a failure.
 
 ## Shutdown before native startup
 
-Pinned GeckoView `160.0.20261104181552` starts Gecko asynchronously. Its public
+Pinned GeckoView `162.0.20261218144139` starts Gecko asynchronously. Its public
 `GeckoRuntime.shutdown()` directly invokes native `GeckoThread.forceQuit()`;
 calling it before JNI initialization causes an `UnsatisfiedLinkError`.
 

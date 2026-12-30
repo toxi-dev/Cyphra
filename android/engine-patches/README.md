@@ -1,8 +1,8 @@
 # GeckoView navigation, session-close and offline settings integration
 
 This is a custom GeckoView source-module overlay, based on official GeckoView
-`160.0.20261104181552`, native Mozilla revision
-`d84e7a6936554efe26097d9d9b24a0e11330e630`. Upstream app navigation can interrupt
+`162.0.20261218144139`, native Mozilla revision
+`b9752a64d66f3a56ba7c6ae2811da23650f41a50`. Upstream app navigation can interrupt
 a running interval callback before knowing whether the response will be an
 attachment. Gecko then retires that interval although its document remains
 visible. Bounded native comparisons on the previous **Gecko 157.0.1** build
@@ -13,14 +13,14 @@ This integration instead scopes the change to app URI navigation and keeps
 general hang monitoring enabled. Source and diagnostic results alone do not
 qualify a release: the exact signed APK must pass the gates below.
 
-The base engine is the official [10 November Android160 release](https://www.firefox.com/en-US/firefox/android/160.0/releasenotes/),
+The base engine is the official [21 December Android162.0.2 release](https://www.firefox.com/en-US/firefox/android/162.0.2/releasenotes/),
 including Mozilla's security fixes. The official POM identifies Mozilla revision
-`d84e7a6936554efe26097d9d9b24a0e11330e630`; compiled BuildConfig identifies
-Gecko160.0, release channel and build `20261104181552`. The downloaded AAR matches Maven's published SHA-256.
+`b9752a64d66f3a56ba7c6ae2811da23650f41a50`; compiled BuildConfig identifies
+Gecko162.0.2, release channel and build `20261218144139`. The downloaded AAR matches Maven's published SHA-256.
 The navigation modules remain byte-identical to159. Remote Settings Utils adds
 an upstream environment guard; Cyphra retains it and rebases the same unconditional
 local-data/network-preconstruction policy. Exactly three modules are modified.
-The GeckoView Java and all39 native libraries remain official and unmodified.
+The GeckoView Java and all 45 native libraries remain official and unmodified.
 The real progress/Remote Settings test fixtures are updated from actual160
 members; earlier engine observations remain historical and do not qualify160.
 
@@ -59,8 +59,8 @@ APK must independently prove native Home recovery followed by one exact fresh
 page within a separate eight-second total budget, including same-process
 verification. Source/offline tests alone do not qualify the fix.
 
-Pinned close-order contracts: [GeckoView module manager](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/shared/chrome/geckoview/geckoview.js),
-[docshell destruction](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/docshell/base/nsDocShell.cpp),
+Pinned close-order contracts: [GeckoView module manager](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/mobile/shared/chrome/geckoview/geckoview.js),
+[docshell destruction](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/docshell/base/nsDocShell.cpp),
 and the browser URI wrapper linked below. The original 20-second content-script
 timeout and process hang reporting remain explicitly enabled and verified before
 browsing. Available report events are compared with a healthy pre-arm snapshot;
@@ -72,14 +72,14 @@ epoch, reducing confidence in protection against stale older interrupts.
 
 Exact pinned source contracts:
 
-- [Browser URI wrapper](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/toolkit/content/widgets/browser-custom-element.mjs):
+- [Browser URI wrapper](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/toolkit/content/widgets/browser-custom-element.mjs):
   `_wrapURIChangeCall` retains nonremote navigation-state handling.
-- [LoadURIOptions](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/dom/chrome-webidl/LoadURIOptions.webidl):
+- [LoadURIOptions](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/dom/chrome-webidl/LoadURIOptions.webidl):
   nonzero `cancelContentJSEpoch` advances the child epoch when initiating a load.
-- [nsDocShellLoadState](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/docshell/base/nsDocShellLoadState.cpp):
+- [nsDocShellLoadState](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/docshell/base/nsDocShellLoadState.cpp):
   `CreateFromLoadURIOptions` consumes flags, principal, referrer, headers, policy
   and cancellation epoch through the original native load path.
-- [BrowserChild](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/dom/ipc/BrowserChild.cpp):
+- [BrowserChild](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/dom/ipc/BrowserChild.cpp):
   `CanCancelContentJS` rejects interruption epochs at or below the current one.
 
 The three exact upstream modules, with MPL headers, are in `upstream/`.
@@ -177,9 +177,9 @@ marker is saved only after extension/private/policy startup has succeeded; a
 failed or interrupted initialization retries next launch. Work and Personal
 have independent markers and profiles. Normal later starts reuse compiled cache.
 
-In the pinned [nsAppRunner](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/toolkit/xre/nsAppRunner.cpp),
+In the pinned [nsAppRunner](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/toolkit/xre/nsAppRunner.cpp),
 this startup argument removes the profile-local `startupCache` directory via
-`RemoveComponentRegistries`. The [ScriptPreloader](https://hg.mozilla.org/releases/mozilla-release/file/d84e7a6936554efe26097d9d9b24a0e11330e630/js/xpconnect/loader/ScriptPreloader.cpp)
+`RemoveComponentRegistries`. The [ScriptPreloader](https://hg.mozilla.org/releases/mozilla-release/file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/js/xpconnect/loader/ScriptPreloader.cpp)
 stores parent/child `scriptCache*.bin` inside that directory. Native startup also
 requests a **soft invalidation of derived quota-cache metadata**; this is a
 side effect of the supported argument and must not be described as literally
@@ -196,10 +196,10 @@ Every derived release must satisfy these checks on its exact signed APKs:
 2. Build in the isolated tree, check merged asset precedence using `verify-apk`
    on each edition, run Java tests/lint, and verify signatures/ABIs/alignment.
 3. Warm the previously published Gecko 157 profiles first. Install the new
-   same-signer Gecko160.0 APK without clearing app data; verify first-start cache
+   same-signer Gecko162.0.2 APK without clearing app data; verify first-start cache
    canary removal, both profiles reach ready, markers match the overlay/package
    update time, subsequent starts reuse cache, and cookies/storage/bookmarks/
-   settings remain intact. This is a **157→160.0 upgrade**: native build-version
+   settings remain intact. This is a **160.0→162.0.2 upgrade**: native build-version
    compatibility invalidation also applies. A canary observation does not by
    itself prove which invalidation trigger removed it or that an old compiled
    module executed. For a future overlay update that reuses the native Gecko

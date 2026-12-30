@@ -1,3 +1,7 @@
+## 0.9.2
+
+- Security engine upgrade: LibreWolf 162.0.1-1 desktop and Mozilla GeckoView 162.0.2 Android, with the original identity and overlay retained.
+
 ## 0.9.1
 
 - Android download progress now shows measured transfer speed, estimated remaining time for known-size transfers, and a waiting-for-data indicator if no bytes arrive for five seconds. Estimates never change the request or require extra background work.

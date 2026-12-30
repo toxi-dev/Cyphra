@@ -2026,5 +2026,16 @@
             <sha256 value="dc74deb29d24cc7c809f1d320e9d6e9a84c3177ffc53daca4f8ede8a893aeda5" origin="Verified official Mozilla Maven bytes for Cyphra160" />
          </artifact>
       </component>
+      <component group="org.mozilla.geckoview" name="geckoview" version="162.0.20261218144139">
+         <artifact name="geckoview-162.0.20261218144139.module">
+            <sha256 value="25ccf31fbb02207dfb2cc11d4797179159a485a2e79f16516859e3ec43a795be" origin="Verified official Mozilla Maven SHA-256" />
+         </artifact>
+         <artifact name="geckoview-162.0.20261218144139.pom">
+            <sha256 value="33ecf91366b76155765fb147dd9b726d75330ad93f9cea73297d338c1e1337df" origin="Verified official Mozilla Maven SHA-256" />
+         </artifact>
+         <artifact name="geckoview-162.0.20261218144139.aar">
+            <sha256 value="bff8e5bab1b3715a1adf1daeb32821398580d239e8f1be2a79839d1ebb587a62" origin="Verified official Mozilla Maven SHA-256" />
+         </artifact>
+      </component>
    </components>
 </verification-metadata>
