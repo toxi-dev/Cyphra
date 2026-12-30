@@ -56,7 +56,13 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         wait(lambda:d.execute_script('return Services.prefs.getBoolPref("cyphra.ready",false) && !!document.getElementById("cyphra-settings-toolbar");'),'Browser chrome did not become ready')
         return d
     def open_sync(d):
-        d.execute_script('document.getElementById("cyphra-settings-toolbar").doCommand();')
+        # The toolbar fallback may be hidden when the rail is visible. Click
+        # the actual visible Settings control, as the user does.
+        pos=d.execute_script('''const choices=[document.getElementById("cyphra-settings"),document.getElementById("cyphra-settings-toolbar")];
+          const el=choices.find(e=>e&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&getComputedStyle(e).display!=="none");
+          const box=el?.getBoundingClientRect();return box?{id:el.id,x:Math.round((window.mozInnerScreenX+box.x+box.width/2)*window.devicePixelRatio),y:Math.round((window.mozInnerScreenY+box.y+box.height/2)*window.devicePixelRatio)}:null;''')
+        assert pos,'No visible native Settings control'
+        subprocess.run(['xdotool','mousemove',str(pos['x']),str(pos['y']),'click','1'],env=dict(os.environ,DISPLAY=display),check=True)
         wait(lambda:d.execute_script('return document.getElementById("cyphra-settings-panel")?.state === "open"'),'Device sync settings did not open')
         d.execute_script('document.getElementById("cyphra-settings-tab-device-sync").click();')
     def extra_bookmark(d,guid,title,url):

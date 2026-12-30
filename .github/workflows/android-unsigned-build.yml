@@ -36,7 +36,7 @@ jobs:
           set -eu
           chmod +x android/gradlew
           for i in 1 2 3; do
-            if android/gradlew --no-daemon --console=plain --max-workers=2 -p android -PcyphraVersionName=0.9.3 -PcyphraVersionCode=26 :app:testPublicReleaseUnitTest :app:assemblePublicRelease :app:assemblePublicPreview074; then break; fi
+            if android/gradlew --no-daemon --console=plain --max-workers=2 -p android -PcyphraVersionName=0.9.3 -PcyphraVersionCode=26 :app:testPublicDebugUnitTest :app:assemblePublicRelease :app:assemblePublicPreview074; then break; fi
             test "$i" != 3 || exit 1
             sleep 25
           done

@@ -27,7 +27,8 @@ function installer(marker = 'fixture') {
 class Element extends EventTarget {
   attributes = new Map();
   children = [];
-  setAttribute(name, value) { this.attributes.set(name, value); if (name === 'id') this.id = value; }
+  value = '';
+  setAttribute(name, value) { this.attributes.set(name, value); if (name === 'id') this.id = value; if (name === 'value') this.value = value; }
   getAttribute(name) { return this.attributes.get(name); }
   removeAttribute(name) { this.attributes.delete(name); }
   toggleAttribute(name, enabled) { if (enabled) this.setAttribute(name, ""); else this.removeAttribute(name); }
@@ -109,7 +110,7 @@ async function panel(t, { os = 'WINNT', version = '0.7.3', isPrivate = false, fa
     'appearance.sys.mjs': { ...appearance, Appearance: { read: () => appearance.readAppearance(services.prefs) } },
     'privacy.sys.mjs': { Privacy: { info: { updatedAt: null } } },
     'dns.sys.mjs': { DNS: { info: () => ({ selection: 'system', mode: 5 }) } },
-    'sync.sys.mjs': { Sync: { info: () => ({ configured: false }) } },
+    'sync.sys.mjs': { Sync: { info: () => ({ configured: false, scope: { edition: EDITION.id, mode: EDITION.defaultMode } }) } },
     'github-updates.sys.mjs': { GitHubUpdates: { info: () => ({ currentVersion: version, downloaded: { version: '0.7.12' } }),
       async prepareInstall() { events.push('verify'); fail('verify'); return verifiedPath; } } },
     'setup.sys.mjs': await import('../browser/modules/setup.sys.mjs'),
