@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-threat-native-') as name:
  (profile/'user.js').write_text(f'user_pref("marionette.port",{port});\nuser_pref("network.dns.localDomains","{hosts}");\nuser_pref("browser.sessionstore.resume_from_crash", false);\nuser_pref("cyphra.home.welcomeDismissed", true);\n')
  feed=(app/'runtime/cyphra/browser/filters/threat-domains.txt').read_text()
  (profile/'cyphra-web-threats-v1.json').write_text(json.dumps({'list':feed+'\nguard-test.invalid\n','updatedAt':datetime.now(timezone.utc).isoformat()}))
- env=dict(os.environ,HOME=name,XDG_CONFIG_HOME=name,XDG_CACHE_HOME=name,CYPHRA_MODE='personal',CYPHRA_EDITION=edition,MOZ_CRASHREPORTER_DISABLE='1')
+ env=dict(os.environ,HOME=name,XDG_CONFIG_HOME=name,XDG_CACHE_HOME=name,CYPHRA_MODE='personal',CYPHRA_EDITION=edition,MOZ_CRASHREPORTER_DISABLE='1',MOZ_REMOTE_ALLOW_SYSTEM_ACCESS='1')
  cmd=[str(app/'runtime/librewolf'),'-app',str(app/'runtime/browser/application.ini'),'-headless','-no-remote','-profile',str(profile),'--marionette','-remote-allow-system-access']
  if os.getuid()==0:
   scratch.chmod(0o755)

@@ -195,6 +195,9 @@ function mockGecko() {
   const contexts = new Map();
   const actorRegistrations = [];
   const scriptLoads = [];
+  const localFiles = new Map();
+  globalThis.PathUtils = { profileDir: "fixture", join: path.join };
+  globalThis.IOUtils = { async read(file) { if (!localFiles.has(file)) throw new Error("Missing file"); return localFiles.get(file); }, async write(file, bytes) { localFiles.set(file, new Uint8Array(bytes)); } };
   const factories = {
     '@mozilla.org/network/file-input-stream;1': () => ({
       init(file) { this.data = fs.readFileSync(file.path); }, close() {},
@@ -233,6 +236,7 @@ function mockGecko() {
       setStringPref(name, value) { prefs.set(name, value); },
       getStringPref(name, fallback) { return prefs.get(name) ?? fallback; },
       getBoolPref(name, fallback) { return prefs.get(name) ?? fallback; },
+      prefIsLocked() { return false; },
     },
     scriptloader: { loadSubScript(url, scope) {
       scriptLoads.push(url);
@@ -241,7 +245,7 @@ function mockGecko() {
     } },
     io: { newFileURI(file) { return { spec: `file://${file.path}` }; } },
   };
-  globalThis.ChromeUtils = { registerWindowActor(name, options) { actorRegistrations.push({ name, options }); } };
+  globalThis.ChromeUtils = { registerWindowActor(name, options) { actorRegistrations.push({ name, options }); }, importESModule(uri) { assert.equal(uri, "resource://gre/modules/Timer.sys.mjs"); return { setTimeout, clearTimeout }; } };
   globalThis.BrowsingContext = { get(id) { return contexts.get(id); } };
   function context(id, url, isPrivate = false) {
     const root = { id, originAttributes: { privateBrowsingId: Number(isPrivate) }, currentWindowGlobal: { documentURI: { spec: url } } };
@@ -674,7 +678,7 @@ test('personal Shields refresh installs new rules and retains them after a bad d
     delete globalThis.IOUtils;
   });
   globalThis.PathUtils = { profileDir: 'fixture', join: path.join };
-  globalThis.IOUtils = { writeJSON: async (_, data) => saved.push(data) };
+  globalThis.IOUtils.write = async (file, bytes) => { if (!file.endsWith(".bin")) saved.push(JSON.parse(new TextDecoder().decode(bytes))); };
   globalThis.fetch = async url => {
     const name = path.basename(url);
     const list = fs.readFileSync(path.join(root, 'browser/filters', name), 'utf8');

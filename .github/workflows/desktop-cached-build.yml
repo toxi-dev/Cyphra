@@ -23,6 +23,7 @@ jobs:
       - name: Build exact Windows installer and portable
         run: |
           python3 scripts/stage.py windows
+          export WINEARCH=win64 WINEPREFIX="$(mktemp -d /tmp/cyphra-wine.XXXXXX)"
           xvfb-run -a python3 scripts/build-windows.py
       - name: Build exact Linux and corresponding source
         run: |

@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "createdAt": "2026-11-11T14:00:32.434666+00:00",
+  "createdAt": "2026-12-30T09:44:08.450051+00:00",
   "license": "MPL-2.0; Mozilla copyright/source notices preserved in all reference members.",
   "officialAAR": {
-    "url": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552.aar",
-    "sha256": "edb6b8ec37c329c070a4827d4910d2022a332a334a9421f6a87e3903eb5a8a12",
-    "sha256Basis": "Whole official160 AAR verified against published SHA256; exact fixture members compared with that actual archive.",
-    "sourceRevision": "d84e7a6936554efe26097d9d9b24a0e11330e630"
+    "url": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/162.0.20261218144139/geckoview-162.0.20261218144139.aar",
+    "sha256": "bff8e5bab1b3715a1adf1daeb32821398580d239e8f1be2a79839d1ebb587a62",
+    "sha256Basis": "Whole official 162.0.2 AAR verified; fixture members also compared with exact upstream source.",
+    "sourceRevision": "b9752a64d66f3a56ba7c6ae2811da23650f41a50"
   },
-  "upstreamOmniSHA256": "4506be1908815185563a8d300e96bb33fa2d0fe899faafa34da77378612b3e77",
+  "upstreamOmniSHA256": "037cb0ff9556986a5c579c6a92b2b32546d809f58b31c0ba1ef957d184b20fb3",
   "members": {
     "GeckoViewProgress.sys.mjs": {
       "archivePath": "modules/GeckoViewProgress.sys.mjs",
-      "bytes": 18599,
-      "sha256": "810e1e003534fc2e81b8b3f50f9a105e67cfb18a6936c3f0bfeef857cde5ef1a",
+      "bytes": 18604,
+      "sha256": "f52b4f095ede3171af54638035ab467d4600b0c79868ee9a495455bde4a61add",
       "exactActualAARMember": true,
       "sourcePath": "mobile/shared/modules/geckoview/GeckoViewProgress.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/shared/modules/geckoview/GeckoViewProgress.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/mobile/shared/modules/geckoview/GeckoViewProgress.sys.mjs"
     },
     "GeckoViewModule.sys.mjs": {
       "archivePath": "modules/GeckoViewModule.sys.mjs",
@@ -24,15 +24,15 @@
       "sha256": "c1005c78ac3201d2ff9c851e92d624f085ff1d0e8446963b2209cdca60368cf5",
       "exactActualAARMember": true,
       "sourcePath": "mobile/shared/modules/geckoview/GeckoViewModule.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/shared/modules/geckoview/GeckoViewModule.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/mobile/shared/modules/geckoview/GeckoViewModule.sys.mjs"
     },
     "geckoview.js": {
       "archivePath": "chrome/geckoview/content/geckoview.js",
-      "bytes": 27488,
-      "sha256": "73cf22570f06bdd1d6750e5483817e274fe87ba58043e915b847a6e476eac36b",
+      "bytes": 27493,
+      "sha256": "4d54f9a7644621e1b91a450cc57c3848b2fae0721d7b04264d37c2b8307850df",
       "exactActualAARMember": true,
       "sourcePath": "mobile/shared/chrome/geckoview/geckoview.js",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/shared/chrome/geckoview/geckoview.js"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/mobile/shared/chrome/geckoview/geckoview.js"
     }
   },
   "contracts": {
@@ -40,6 +40,6 @@
     "ModuleInfo.enabled": "Repeated enabled=true does not run onEnable; false-to-true runs onEnable, and true-to-false runs onDisable.",
     "ModuleManager.onEvent": "Routes GeckoView:UpdateModuleState to the actual ModuleInfo enabled setter.",
     "JavaBoundary": "The test supplies enabled=(delegate!==null) as an explicit Java/native boundary stub. It does not execute GeckoSessionHandler or MainActivity.",
-    "JavaSourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSessionHandler.java"
+    "JavaSourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSessionHandler.java"
   }
 }

@@ -1,66 +1,66 @@
 {
   "schema": 1,
   "license": "MPL-2.0",
-  "sourceRevision": "d84e7a6936554efe26097d9d9b24a0e11330e630",
-  "artifact": "org.mozilla.geckoview:geckoview:160.0.20261104181552",
-  "aarURL": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552.aar",
-  "aarSHA256": "edb6b8ec37c329c070a4827d4910d2022a332a334a9421f6a87e3903eb5a8a12",
+  "sourceRevision": "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+  "artifact": "org.mozilla.geckoview:geckoview:162.0.20261218144139",
+  "aarURL": "https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/162.0.20261218144139/geckoview-162.0.20261218144139.aar",
+  "aarSHA256": "bff8e5bab1b3715a1adf1daeb32821398580d239e8f1be2a79839d1ebb587a62",
   "modules": {
     "Utils.sys.mjs": {
-      "bytes": 20775,
-      "sha256": "5b96afb3d51e928f4dc36cce7ab783d068be28c63b50d408d2f5cfaadbcc869c",
+      "bytes": 21042,
+      "sha256": "cb9d6059f87d82af1946fa5a4c96c1ea0cc15172cf1f94ca6b2969d51bb8fe73",
       "archivePath": "modules/services-settings/Utils.sys.mjs",
       "sourcePath": "services/settings/Utils.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/Utils.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/Utils.sys.mjs"
     },
     "SharedUtils.sys.mjs": {
       "bytes": 1827,
       "sha256": "b304c8c9c23ec1d2d97cde0677bdd9b64017aeac6d86001a653f33682f3d86ee",
       "archivePath": "modules/services-settings/SharedUtils.sys.mjs",
       "sourcePath": "services/settings/SharedUtils.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/SharedUtils.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/SharedUtils.sys.mjs"
     },
     "Attachments.sys.mjs": {
       "bytes": 23525,
       "sha256": "4b326ea48d41f7c60bbe32e3cfc50b25529b6bb597ecde59a602e8d3ce9515ed",
       "archivePath": "modules/services-settings/Attachments.sys.mjs",
       "sourcePath": "services/settings/Attachments.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/Attachments.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/Attachments.sys.mjs"
     },
     "RemoteSettingsClient.sys.mjs": {
-      "bytes": 50562,
-      "sha256": "125c37930a98b6537a7e12fe63e22a85b309de0e5973d4c5d0e2d1312584e894",
+      "bytes": 52881,
+      "sha256": "86e8287eeb3d944ee94f3783cd067478da76e9bcca29e77b5bab8f12fd0b5fc9",
       "archivePath": "modules/services-settings/RemoteSettingsClient.sys.mjs",
       "sourcePath": "services/settings/RemoteSettingsClient.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/RemoteSettingsClient.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/RemoteSettingsClient.sys.mjs"
     },
     "remote-settings.sys.mjs": {
-      "bytes": 28331,
-      "sha256": "3a0ce51b813738b8f372c31b8b4264dd228fc330eb38f066a66d89125cf293da",
+      "bytes": 28334,
+      "sha256": "cbe17e19c2949e8ebd69801dde4ac45087151409f9394b8c630dec56e14474be",
       "archivePath": "modules/services-settings/remote-settings.sys.mjs",
       "sourcePath": "services/settings/remote-settings.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/remote-settings.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/remote-settings.sys.mjs"
     },
     "RemoteSecuritySettings.sys.mjs": {
-      "bytes": 24164,
-      "sha256": "d67f8eda81e48ea775d666b290070119db1aea5a0113c032f4cefee45ccf117b",
-      "archivePath": "modules/psm/RemoteSecuritySettings.sys.mjs",
+      "bytes": 24429,
+      "sha256": "cbacdf7a7351dc579bcbde0ff986cb9924818edb77b41a895d4cb02734f69d78",
+      "archivePath": "moz-src/security/manager/ssl/RemoteSecuritySettings.sys.mjs",
       "sourcePath": "security/manager/ssl/RemoteSecuritySettings.sys.mjs",
-      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/security/manager/ssl/RemoteSecuritySettings.sys.mjs"
+      "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/security/manager/ssl/RemoteSecuritySettings.sys.mjs"
     }
   },
   "onecrl": {
     "archivePath": "defaults/settings/security-state/onecrl.json",
-    "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/d84e7a6936554efe26097d9d9b24a0e11330e630/services/settings/dumps/security-state/onecrl.json",
-    "wholeDumpBytes": 1064378,
-    "wholeDumpSHA256": "b84242151ddcc432834cde764b43c78ae0b1e7a81d490f020ac607f43c5c882d",
-    "wholeDumpRecords": 1918,
-    "wholeDumpEnabledRecords": 1262,
-    "timestamp": 1793208925525,
+    "sourceURL": "https://hg.mozilla.org/releases/mozilla-release/raw-file/b9752a64d66f3a56ba7c6ae2811da23650f41a50/services/settings/dumps/security-state/onecrl.json",
+    "wholeDumpBytes": 512916,
+    "wholeDumpSHA256": "dbc703efe6e8a14a8aa083ab79744431551524ac6277ba8fc65572822936385e",
+    "wholeDumpRecords": 948,
+    "wholeDumpEnabledRecords": 404,
+    "timestamp": 1797465540404,
     "fixtureFile": "onecrl-advisory-records.json",
     "fixtureBytes": 3211,
-    "fixtureSHA256": "1cdc6329c80c9d79ccbe8432d92d36bd0aaed7b0cbccb1fd484097c9a2d479b3",
-    "selection": "Retain the six previously pinned advisory records, verified field-for-field against official160; the full packaged dataset is tested separately.",
+    "fixtureSHA256": "02e92ffe02494f5c702889379871c74e4da4436093cdf300061c4857a2b06730",
+    "selection": "Six original advisory IDs retained from exact official 162.0.2 packaged dataset.",
     "selectedRecords": [
       {
         "id": "dfebe454-5411-4f64-bd26-ff0346cad020",
@@ -87,8 +87,8 @@
         "canonicalJSONSHA256": "98b8465b9c575c379f1a8e1da7da308fdba75c2df1a6c594c2884797d1874d2d"
       }
     ],
-    "wholeDumpMetadataFalseRecords": 656,
-    "wholeDumpUniqueIdentities": 1914,
+    "wholeDumpMetadataFalseRecords": 544,
+    "wholeDumpUniqueIdentities": 947,
     "fullFixtureFile": "onecrl-packaged.json",
     "fullFixtureScope": "Exact official AAR member, test-only. Full-module VM verifies all records regardless of enabled metadata; mocked cert storage is not native TLS qualification."
   }

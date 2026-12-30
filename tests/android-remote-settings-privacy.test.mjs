@@ -43,8 +43,8 @@ assert.equal(fullDumpBytes.length, manifest.onecrl.wholeDumpBytes);
 const fullDump = JSON.parse(fullDumpBytes);
 assert.equal(fullDump.timestamp, dump.timestamp);
 assert.equal(fullDump.data.length, manifest.onecrl.wholeDumpRecords);
-assert.equal(fullDump.data.filter(record => record.enabled === true).length, 1262);
-assert.equal(fullDump.data.filter(record => record.enabled === false).length, 656);
+assert.equal(fullDump.data.filter(record => record.enabled === true).length, manifest.onecrl.wholeDumpEnabledRecords);
+assert.equal(fullDump.data.filter(record => record.enabled === false).length, manifest.onecrl.wholeDumpMetadataFalseRecords);
 assert.equal(dump.timestamp, manifest.onecrl.timestamp);
 assert.equal(dump.data.length, 6);
 const advisoryRecords = dump.data.filter(record => record.enabled
@@ -212,6 +212,7 @@ async function harness({ patched = true, databaseFailure = false, preexistingTim
   known.set('resource://gre/modules/XPCOMUtils.sys.mjs', { XPCOMUtils });
   known.set('resource://gre/modules/Timer.sys.mjs', { setTimeout() { throw new Error('Unexpected timer'); } });
   known.set('resource://gre/modules/psm/X509.sys.mjs', { X509: {} });
+  known.set('moz-src:///security/manager/ssl/X509.sys.mjs', { X509: {} });
   known.set('resource://gre/modules/components-utils/ClientEnvironment.sys.mjs', { ClientEnvironmentBase: {} });
   known.set('resource://gre/modules/ObjectUtils.sys.mjs', { ObjectUtils: { isEmpty: value => Object.keys(value).length === 0 } });
   known.set('resource://services-settings/Database.sys.mjs', { Database });
@@ -366,10 +367,10 @@ test('actual attachment and signature-chain paths fail before network; local att
   noNetwork(value);
 });
 
-// Execute the real collection/client/security path with every official160 record.
+// Execute the real collection/client/security path with every official162 record.
 function fullPackagedRevocations(value) {
-  assert.equal(value.network.nativeStates.length, 1918, 'All published records submitted, including duplicate identities');
-  assert.equal(value.network.nativeStates.filter(state => state.state === 1).length, 1918);
+  assert.equal(value.network.nativeStates.length, manifest.onecrl.wholeDumpRecords, 'All published records submitted, including duplicate identities');
+  assert.equal(value.network.nativeStates.filter(state => state.state === 1).length, manifest.onecrl.wholeDumpRecords);
   assert.equal(value.network.nativeStates.filter(state => state.state === 0).length, 0);
   const expected = fullDump.data.map(record => JSON.stringify(record.issuerName && record.serialNumber
     ? ['issuer', record.issuerName, record.serialNumber, 1]
@@ -378,20 +379,20 @@ function fullPackagedRevocations(value) {
     ? ['issuer', state.issuer, state.serial, state.state]
     : ['subject', state.subject, state.pubKey, state.state])).sort();
   assert.deepEqual(actual, expected, 'Exact multiset of all metadata-true and metadata-false identities');
-  assert.equal(new Set(actual).size, 1914, 'Submitted records and unique identities are distinct counts');
+  assert.equal(new Set(actual).size, manifest.onecrl.wholeDumpUniqueIdentities, 'Submitted records and unique identities are distinct counts');
   assert.equal(value.network.kintoExecutions, 0);
   assert.ok(value.network.resourceRequests.includes('resource://app/defaults/settings/security-state/onecrl.json'));
   noNetwork(value);
 }
 
-test('full official160 packaged startup enforces 1918 records including 656 metadata-false records without network', async () => {
+test('full official162 packaged startup enforces every packaged record including metadata-false records without network', async () => {
   const value = await harness({ packagedDumpBytes: fullDumpBytes }); await startBundle(value);
   fullPackagedRevocations(value);
   assert.deepEqual(value.network.imports, ['security-state/onecrl']);
   assert.equal(value.network.localUptake.length, 0);
 });
 
-test('full official160 packaged fallback enforces 1918 records when the local database is unreadable', async () => {
+test('full official162 packaged fallback enforces every packaged record when the local database is unreadable', async () => {
   const value = await harness({ databaseFailure: true, packagedDumpBytes: fullDumpBytes }); await startBundle(value);
   fullPackagedRevocations(value);
 });
