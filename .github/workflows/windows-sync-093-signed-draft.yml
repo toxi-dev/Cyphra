@@ -1,0 +1,39 @@
+name: Windows signed engine upgrade qualification
+on:
+  push:
+    branches: [qa-signed-device-sync-0.9.3]
+    paths: ['.github/workflows/windows-sync-093-signed-draft.yml', 'tests/windows-093-draft-native.py']
+permissions:
+  contents: write
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check --no-input marionette_driver==3.7.1
+      - name: Verify actual signed installer upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CYPHRA_CANDIDATE_COMMIT: 29328a5d1d3d65c369df97e31e7274d8d4bb3352
+          PYTHONUNBUFFERED: '1'
+        shell: pwsh
+        run: |
+          for ($i=0; $i -lt 100; $i++) {
+            $r=gh release view v0.9.3 -R $env:GITHUB_REPOSITORY --json assets 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              $names=($r | ConvertFrom-Json).assets.name
+              if ($names -contains 'cyphra-update.json' -and $names -contains 'Cyphra-Public-0.9.3-win-x64.exe') { break }
+            }
+            Start-Sleep 8
+          }
+          python tests/windows-093-draft-native.py
+          exit $LASTEXITCODE
