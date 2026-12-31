@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
     xvfb=subprocess.Popen(['Xvfb',display,'-screen','0','1366x900x24'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     time.sleep(1)
     assert xvfb.poll() is None,'Native test display unavailable'
+    wm=subprocess.Popen(['openbox','--sm-disable'],env=dict(os.environ,DISPLAY=display),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    time.sleep(1)
     children=[];drivers=[]
     def browser(label):
         profile=scratch/label;profile.mkdir()
@@ -65,6 +67,10 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         subprocess.run(['xdotool','mousemove',str(pos['x']),str(pos['y']),'click','1'],env=dict(os.environ,DISPLAY=display),check=True)
         wait(lambda:d.execute_script('return document.getElementById("cyphra-settings-panel")?.state === "open"'),'Device sync settings did not open')
         d.execute_script('document.getElementById("cyphra-settings-tab-device-sync").click();')
+    def reopen_sync(d):
+        # Same production entry point as the visible toolbar/rail, with the window focused.
+        d.execute_script('window.focus(); const a=[document.getElementById("cyphra-settings"),document.getElementById("cyphra-settings-toolbar")].find(e=>e&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0); window.CyphraSettings.open(a,"device-sync");')
+        wait(lambda:d.execute_script('return document.getElementById("cyphra-settings-panel").state==="open";'),'Actual settings entry point failed to reopen')
     def extra_bookmark(d,guid,title,url):
         result=d.execute_async_script('const done=arguments[arguments.length-1]; const {PlacesUtils}=ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs"); PlacesUtils.bookmarks.insert({guid:arguments[0], parentGuid:PlacesUtils.bookmarks.toolbarGuid,title:arguments[1],url:arguments[2]}).then(()=>done(true),()=>done(false));',script_args=[guid,title,url])
         assert result,'Could not create synthetic native bookmark'
@@ -84,11 +90,11 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         # The authenticated revision is written before the guarded action's
         # final UI refresh. Wait for that refresh and re-open if NSS changed focus.
         if first.execute_script('return document.getElementById("cyphra-settings-panel").state;') not in ('open','showing'):
-            open_sync(first)
+            reopen_sync(first)
         def linked_controls():
             state=first.execute_script('return {panel:document.getElementById("cyphra-settings-panel").state,hidden:document.getElementById("cyphra-sync-connected").hidden,disabled:document.getElementById("cyphra-sync-copy-code").disabled,status:document.getElementById("cyphra-settings-status").textContent,info:document.getElementById("cyphra-sync-info").textContent};')
             if state['panel']=='closed':
-                open_sync(first)
+                reopen_sync(first)
                 return False
             return state['panel']=='open' and not state['hidden'] and not state['disabled']
         try: wait(linked_controls,'Linked device controls did not finish refreshing')
@@ -135,6 +141,7 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
             child.terminate()
             try:child.wait(timeout=10)
             except subprocess.TimeoutExpired:child.kill()
+        wm.terminate()
         xvfb.terminate()
         server.shutdown();server.server_close()
 
