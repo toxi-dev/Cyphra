@@ -85,7 +85,16 @@ with tempfile.TemporaryDirectory(prefix='cyphra-link-native-') as name:
         # final UI refresh. Wait for that refresh and re-open if NSS changed focus.
         if first.execute_script('return document.getElementById("cyphra-settings-panel").state;') not in ('open','showing'):
             open_sync(first)
-        wait(lambda:first.execute_script('return document.getElementById("cyphra-settings-panel").state==="open" && !document.getElementById("cyphra-sync-connected").hidden && !document.getElementById("cyphra-sync-copy-code").disabled;'),'Linked device controls did not finish refreshing')
+        def linked_controls():
+            state=first.execute_script('return {panel:document.getElementById("cyphra-settings-panel").state,hidden:document.getElementById("cyphra-sync-connected").hidden,disabled:document.getElementById("cyphra-sync-copy-code").disabled,status:document.getElementById("cyphra-settings-status").textContent,info:document.getElementById("cyphra-sync-info").textContent};')
+            if state['panel']=='closed':
+                open_sync(first)
+                return False
+            return state['panel']=='open' and not state['hidden'] and not state['disabled']
+        try: wait(linked_controls,'Linked device controls did not finish refreshing')
+        except AssertionError:
+            print('Safe UI state:',first.execute_script('return {panel:document.getElementById("cyphra-settings-panel").state,hidden:document.getElementById("cyphra-sync-connected").hidden,disabled:document.getElementById("cyphra-sync-copy-code").disabled,status:document.getElementById("cyphra-settings-status").textContent,info:document.getElementById("cyphra-sync-info").textContent};'),flush=True)
+            raise
         # Actual native button retrieves and copies the secret. Never print it.
         first.execute_script('document.getElementById("cyphra-sync-copy-code").click();')
         try:

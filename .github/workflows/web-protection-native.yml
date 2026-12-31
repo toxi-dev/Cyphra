@@ -1,7 +1,7 @@
 name: Live web protection native qualification
 on:
   push:
-    branches: [device-sync-0.9.3]
+    branches: [device-sync-093-native-diagnostics]
 permissions:
   contents: read
 jobs:

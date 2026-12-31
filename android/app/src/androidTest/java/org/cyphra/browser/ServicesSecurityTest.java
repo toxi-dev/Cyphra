@@ -28,6 +28,15 @@ public final class ServicesSecurityTest extends Instrumentation {
         JSONArray checks = new JSONArray();
         JSONObject proof = new JSONObject();
         try {
+            // Explicitly run the isolated sync qualification without unrelated
+            // GitHub-token fixtures (public builds intentionally have no PAT).
+            if ("true".equals(arguments.getString("syncFixtures"))) {
+                target=getTargetContext();
+                proof.put("sync", SyncNativeChecks.run(target));
+                Bundle result=new Bundle();
+                result.putString("stream","\n"+proof.toString()+"\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             // Isolated UI fixtures bypass the service suite's target-profile cleanup.
             if("true".equals(arguments.getString("homeFixtures"))){
                 HomeStudioTest studio=new HomeStudioTest(getContext());
