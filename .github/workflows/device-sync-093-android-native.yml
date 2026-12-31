@@ -58,7 +58,7 @@ jobs:
           adb shell am force-stop org.cyphra.browser.public.debug
       - name: Install exact signed draft for actual UI check
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           asset=Cyphra-Public-0.9.3-android-universal.apk
