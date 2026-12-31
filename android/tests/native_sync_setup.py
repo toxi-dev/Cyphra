@@ -38,16 +38,9 @@ if not any('Open the matching Cyphra edition and profile.' in value for value in
     raise AssertionError('Native UI did not explain foreign profile refusal')
 # Replace the inactive wrong-scope code with a matching synthetic code and
 # verify validation enables submission without actually sending the code.
-click('Linking code') if not visible_input_lengths() else None
-for node in nodes():
-    if node.get('password')=='true':
-        import re
-        x1,y1,x2,y2=map(int,re.findall(r'\\d+',node.get('bounds')))
-        shell(f'input tap {(x1+x2)//2} {(y1+y2)//2}')
-        break
-# Move to the end and delete only synthetic text via key events.
-shell('input keyevent KEYCODE_MOVE_END')
-shell('input keyevent '+' '.join(['KEYCODE_DEL']*len(wrong)))
+click('Cancel')
+click('Link this device')
+click('Linking code')
 right=wrong.rsplit('.',2)[0]+'.public.personal'
 for i in range(0,len(right),24):
     shell('input text '+right[i:i+24])
